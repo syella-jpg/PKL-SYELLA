@@ -13,6 +13,20 @@
     }
     const text = labels.join('\n');
     const file = normalize(filename);
+    const mnjMetaName=book.SheetNames.find(name=>String(name).trim().toUpperCase()==='_TEMPLATE');
+    const mnjMeta=mnjMetaName?book.Sheets[mnjMetaName]:null;
+    if(String(mnjMeta?.A1?.v||'').trim()==='KONIMEX_MNJ_V1'){
+      const period=String(mnjMeta?.A2?.v||'').trim().match(/^(20\d{2})-(0[1-9]|1[0-2])$/);
+      return {choices:[{section:'MNJ',label:'MNJ'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};
+    }
+    // Recognize the DCM table separately from BOD MNJ's promotion/operating-cost report.
+    const mnjTitles=labels.map(label=>label.match(/^DISTRIBUTOR CONTRIBUTION MARGIN\s+(20\d{2})$/)).filter(Boolean);
+    if(mnjTitles.length&&['DCM','REVENUE','BIAYA','TARGET AWAL','TARGET ROLLING','AKTUAL'].every(label=>labels.includes(label))){
+      const years=[...new Set(mnjTitles.map(match=>Number(match[1])))];
+      const aliases=['JANUARI|JANUARY|JAN','FEBRUARI|FEBRUARY|FEB','MARET|MARCH|MAR','APRIL|APR','MEI|MAY','JUNI|JUNE|JUN','JULI|JULY|JUL','AGUSTUS|AUGUST|AGT|AGS|AUG','SEPTEMBER|SEP','OKTOBER|OCTOBER|OKT|OCT','NOVEMBER|NOPEMBER|NOV|NOP','DESEMBER|DECEMBER|DES|DEC'];
+      const months=[...new Set(labels.flatMap(label=>aliases.flatMap((alias,index)=>new RegExp('^YTD\\s+(?:'+alias+')$').test(label)?[index+1]:[])))];
+      return {choices:[{section:'MNJ',label:'MNJ'}],year:years.length===1?years[0]:null,month:months.length===1?months[0]:null};
+    }
     if(book.Sheets._TEMPLATE?.A1?.v==='KONIMEX_COMPLAINT_V1'){const period=String(book.Sheets._TEMPLATE?.A2?.v||'').match(/^(20\d{2})-(0[1-9]|1[0-2])$/);return {choices:[{section:'complaint - Accident',label:'complaint - Accident'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};}
     if(book.Sheets._TEMPLATE?.A1?.v==='KONIMEX_BRANCH_AVAILABILITY_V1'){const period=String(book.Sheets._TEMPLATE?.A2?.v||'').match(/^(20\d{2})-(0[1-9]|1[0-2])$/);return {choices:[{section:'BRANCH AVAILABILITY',label:'BRANCH AVAILABILITY'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};}
     if(book.Sheets._TEMPLATE?.A1?.v==='KONIMEX_DOI_V1'){const period=String(book.Sheets._TEMPLATE?.A2?.v||'').match(/^(20\d{2})-(0[1-9]|1[0-2])$/);return {choices:[{section:'DOI',label:'DOI'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};}
