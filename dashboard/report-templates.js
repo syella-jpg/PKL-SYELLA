@@ -265,8 +265,12 @@
     const sheet=source.Sheets['SERVICE LEVEL']||source.Sheets[source.SheetNames[0]];
     if(!sheet)throw new Error('Sheet SERVICE LEVEL tidak ditemukan.');
     workbook.Sheets['SERVICE LEVEL']=sheet;workbook.SheetNames=workbook.SheetNames.filter(name=>name!=='SERVICE LEVEL');workbook.SheetNames.splice(Math.max(0,workbook.SheetNames.indexOf('LAPORAN')+1),0,'SERVICE LEVEL');workbook.serviceLevelNativeOds=native;
-    await global.replaceNearEdReportSheets(workbook,period);
-    await global.replaceDoiReportSheet(workbook,period);
+    const appendixResults=await Promise.allSettled([
+      global.replaceNearEdReportSheets(workbook,period),
+      global.replaceDoiReportSheet(workbook,period)
+    ]);
+    const failure=appendixResults.find(result=>result.status==='rejected');
+    if(failure)throw failure.reason;
   };
   global.readDoiReportPreview=function(native){
     const X=global.XLSX,zip=X.CFB.read(native,{type:'base64'}),entry=X.CFB.find(zip,'content.xml');
@@ -991,12 +995,10 @@
       }
       return payload.data;
     };
-    let uploadedMtm = null;
-    let uploadedPreviousMtm = null;
-    try { uploadedMtm = await fetchYearMtm(year); }
-    catch (error) { console.warn("Data MTM tahun berjalan belum dapat dimuat:", error); }
-    try { uploadedPreviousMtm = await fetchYearMtm(year - 1); }
-    catch (error) { console.warn("Data MTM tahun sebelumnya belum dapat dimuat:", error); }
+    const [uploadedMtm, uploadedPreviousMtm] = await Promise.all([
+      fetchYearMtm(year).catch(error => { console.warn("Data MTM tahun berjalan belum dapat dimuat:", error); return null; }),
+      fetchYearMtm(year - 1).catch(error => { console.warn("Data MTM tahun sebelumnya belum dapat dimuat:", error); return null; })
+    ]);
     const setValue = (row, column, value) => {
       const address = global.XLSX.utils.encode_cell({ r: row - 1, c: column - 1 });
       const cell = { ...(sourceSheet[address] || {}), t: "s", v: value };
