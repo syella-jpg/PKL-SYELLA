@@ -15,6 +15,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     if(in_array($section,['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true)&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Sheet target terkunci di luar periode Januari. Hubungi pihak CSPPM untuk melakukan koreksi.');
     $locks=uploadPrecheckRows($db,'SELECT locked FROM report_upload_files WHERE section=? AND report_period=?','ss',[uploadCanonicalSection($section),$period]);
     if(!empty($locks[0]['locked']))throw new InvalidArgumentException('UPLOAD DITOLAK! Periode '.$period.' sudah terkunci. Hubungi pihak CSPPM untuk membuka periode tersebut.');
+    if($section==='DOI'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/doi_input.php';readDoiInput(file_get_contents($path),$period);return;}
     $native=['SERVICE LEVEL'=>'service_level_input','BOD MNJ'=>'BOD MNJ','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
     if(isset($native[$section])){
         $table=$native[$section];$saved=uploadPrecheckRows($db,'SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);

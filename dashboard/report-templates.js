@@ -120,12 +120,18 @@
           const inCompliance=compliance&&r>=compliance.first&&r<=compliance.last&&col<=5;
           const service=workbook.serviceLevelReportRange;
           const inService=service&&r>=service.first&&r<=service.last&&col<=4;
-          if(!inService&&!inCompliance&&!inCost&&(r<block.first||r>block.last||col>7))return cell;
+          const doi=workbook.doiReportRange,inDoi=doi&&r>=doi.first&&r<=doi.last&&col<=10;
+          if(!inDoi&&!inService&&!inCompliance&&!inCost&&(r<block.first||r>block.last||col>7))return cell;
           const reportCell=workbook.Sheets.LAPORAN[X.utils.encode_cell({r,c:col})],s=reportCell?.s;if(!s)return cell;
           const parent=tag.match(/table:style-name="([^"]+)"/)?.[1]||"Default",fill=s.fill?.fgColor?.rgb||"FFFFFF",bold=!!s.font?.bold,indent=s.alignment?.indent||0;
           const percent=reportCell.z==='0.00%',integer=reportCell.z==='#,##0',italic=!!s.font?.italic;
-          const key=JSON.stringify([parent,fill,bold,indent,!!s.border,percent,integer,italic]);if(!styles.has(key))styles.set(key,{name:"OTFStyle"+styles.size,parent,fill,bold,indent,border:!!s.border,percent,integer,italic});const style=styles.get(key);
+          const doiAlign=inDoi?s.alignment?.horizontal:null,doiWrap=inDoi&&!!s.alignment?.wrapText;
+          const key=JSON.stringify([parent,fill,bold,indent,!!s.border,percent,integer,italic,doiAlign,doiWrap]);if(!styles.has(key))styles.set(key,{name:"OTFStyle"+styles.size,parent,fill,bold,indent,border:!!s.border,percent,integer,italic,doiAlign,doiWrap});const style=styles.get(key);
           let opening=/table:style-name=/.test(tag)?tag.replace(/table:style-name="[^"]*"/,'table:style-name="'+style.name+'"'):tag.replace(/(\/?>)$/,' table:style-name="'+style.name+'"$1');
+          if(inDoi&&/^DOI![A-Z]+[0-9]+$/.test(reportCell.f||'')){
+            const formula='of:=[$DOI.'+reportCell.f.slice(4)+']';
+            opening=/table:formula=/.test(opening)?opening.replace(/table:formula="[^"]*"/,'table:formula="'+formula+'"'):opening.replace(/(\/?>)$/,' table:formula="'+formula+'"$1');
+          }
           if(percent&&typeof reportCell.v==='number')opening=opening.replace(/office:value-type="[^"]*"/,'office:value-type="percentage"');
           let output=cell.replace(tag,opening);
           if(percent&&typeof reportCell.v==='number')output=output.replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+(reportCell.v*100).toFixed(2)+'%</text:p>');
@@ -136,13 +142,13 @@
     });
     const percentStyle='<number:percentage-style style:name="OTFPercent2"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text></number:percentage-style>';
     const integerStyle='<number:number-style style:name="OTFInteger" number:language="en" number:country="US"><number:number number:decimal-places="0" number:min-integer-digits="1" number:grouping="true"/></number:number-style>';
-    const defs=percentStyle+integerStyle+Array.from(styles.values(),s=>'<style:style style:name="'+s.name+'" style:family="table-cell" style:parent-style-name="'+s.parent+'"'+(s.percent?' style:data-style-name="OTFPercent2"':s.integer?' style:data-style-name="OTFInteger"':'')+'><style:table-cell-properties fo:background-color="#'+s.fill+'"'+(s.border?' fo:border="0.5pt solid #000000"':'')+'/><style:paragraph-properties'+(s.indent?' fo:margin-left="0.4cm"':'')+'/><style:text-properties fo:font-weight="'+(s.bold?'bold':'normal')+'" fo:font-style="'+(s.italic?'italic':'normal')+'"/></style:style>').join("");
+    const defs=percentStyle+integerStyle+Array.from(styles.values(),s=>'<style:style style:name="'+s.name+'" style:family="table-cell" style:parent-style-name="'+s.parent+'"'+(s.percent?' style:data-style-name="OTFPercent2"':s.integer?' style:data-style-name="OTFInteger"':'')+'><style:table-cell-properties fo:background-color="#'+s.fill+'"'+(s.border?' fo:border="0.5pt solid #000000"':'')+(s.doiWrap?' fo:wrap-option="wrap" style:vertical-align="middle"':'')+'/><style:paragraph-properties'+(s.doiAlign?' fo:text-align="'+({center:'center',right:'end',left:'start'}[s.doiAlign]||'start')+'"':'')+(s.indent?' fo:margin-left="0.4cm"':'')+'/><style:text-properties fo:font-weight="'+(s.bold?'bold':'normal')+'" fo:font-style="'+(s.italic?'italic':'normal')+'"/></style:style>').join("");
     xml=xml.replace('</office:automatic-styles>',defs+'</office:automatic-styles>');X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   }
   global.writeMtmOds=function(workbook){
     const X=global.XLSX;
     let buffer=writeReportOdsBeforeUpb?writeReportOdsBeforeUpb(workbook):X.write(workbook,{type:"array",bookType:"ods",cellStyles:true});
-    if(!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds)return buffer;
+    if(!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds)return buffer;
     const zip=X.CFB.read(new Uint8Array(buffer),{type:"array"});
     preserveNativeUpbOds(workbook,zip,workbook.upbBjNativeOds||UPB_BJ_KX_BASE64,"UPB BJ kx","UPBBJKX_");
     if(workbook.upbNonBjNativeOds)preserveNativeUpbOds(workbook,zip,workbook.upbNonBjNativeOds,"UPB non BJ","UPBNONBJ_");
@@ -158,6 +164,7 @@
       preserveNativeUpbOds(workbook,zip,workbook.nearEdNativeOds,'NEAR ED','NEARED_');
       preserveNativeUpbOds(workbook,zip,workbook.nearEdNativeOds,'TOP 10 NEAR ED','TOPNEARED_');
     }
+    if(workbook.doiNativeOds)preserveNativeUpbOds(workbook,zip,workbook.doiNativeOds,'DOI','DOI_');
     preserveOnTimeFormulationStyles(workbook,zip);
     return Uint8Array.from(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true})).buffer;
   };
@@ -251,6 +258,22 @@
     if(!sheet)throw new Error('Sheet SERVICE LEVEL tidak ditemukan.');
     workbook.Sheets['SERVICE LEVEL']=sheet;workbook.SheetNames=workbook.SheetNames.filter(name=>name!=='SERVICE LEVEL');workbook.SheetNames.splice(Math.max(0,workbook.SheetNames.indexOf('LAPORAN')+1),0,'SERVICE LEVEL');workbook.serviceLevelNativeOds=native;
     await global.replaceNearEdReportSheets(workbook,period);
+    await global.replaceDoiReportSheet(workbook,period);
+  };
+  global.readDoiReportPreview=function(native){
+    const X=global.XLSX,zip=X.CFB.read(native,{type:'base64'}),entry=X.CFB.find(zip,'content.xml');
+    if(!entry)throw new Error('Isi sheet DOI tidak ditemukan.');
+    // SheetJS skips self-closing ODS rows; expand only the preview so original coordinates survive.
+    const xml=new TextDecoder().decode(entry.content).replace(/<table:table-row\b([^>]*?)\/>/g,'<table:table-row$1><table:table-cell/></table:table-row>');
+    X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+    return X.read(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true}),{type:'array',cellStyles:true,cellNF:true});
+  };
+  global.replaceDoiReportSheet=async function(workbook,period){
+    const native=await loadUpbReportData('doi_report_api.php',period);
+    const source=global.readDoiReportPreview(native);
+    if(!source.Sheets.DOI)throw new Error('Sheet DOI tidak ditemukan.');
+    workbook.Sheets.DOI=source.Sheets.DOI;if(!workbook.SheetNames.includes('DOI'))workbook.SheetNames.push('DOI');
+    workbook.doiNativeOds=native;
   };
   global.replaceNearEdReportSheets=async function(workbook,period){
     const base64=await loadUpbReportData('near_ed_input_api.php',period);
@@ -2562,6 +2585,28 @@
     const last=first+1+labels.length;
     sheet['!ref']=X.encode_range({s:range.s,e:{r:last,c:Math.max(range.e.c,4)}});
     workbook.serviceLevelReportRange={first,last};
+    global.appendDoiReportTable(workbook);
+  };
+
+  global.appendDoiReportTable=function(workbook){
+    if(workbook.doiReportRange)return;
+    const report=workbook.Sheets.LAPORAN,source=workbook.Sheets.DOI,X=global.XLSX.utils,service=workbook.serviceLevelReportRange;
+    if(!report||!source||!service)throw new Error('Sheet DOI atau tabel Service Level belum tersedia.');
+    const first=service.last+3,range=X.decode_range(report['!ref']),merges=report['!merges']||(report['!merges']=[]),rows=report['!rows']||(report['!rows']=[]);
+    const border=Object.fromEntries(['top','bottom','left','right'].map(side=>[side,{style:'thin',color:{rgb:'000000'}}]));
+    for(let r=0;r<32;r++)for(let c=0;c<11;c++){
+      const address=X.encode_cell({r,c}),original=source[address],header=[0,1,9,10,21,22].includes(r);
+      const inTable=(r<=7&&c<=7)||(r>=9&&r<=19)||(r>=21&&c<=7);
+      const out={...(original||{t:'s',v:''}),s:{font:{name:'Arial',sz:10,bold:header||[2,11,23,7,19,31].includes(r)},fill:{fgColor:{rgb:header?'99CCEE':'FFFFFF'}},border,alignment:{horizontal:header?'center':c>1?'right':'left',vertical:'center',wrapText:true}}};
+      const data=(r>=3&&r<=7&&c>=2&&c<=7)||(r>=12&&r<=19&&c>=2&&c<=10)||(r>=24&&r<=31&&c>=2&&c<=7);
+      if(data){out.f=`DOI!${address}`;delete out.w;}
+      if((r>=3&&r<=7&&c>=6&&c<=7)||(r>=12&&r<=19&&c>=8&&c<=10)||(r>=24&&r<=31&&c>=6&&c<=7)){out.z='0.00%';delete out.w;}
+      if(!inTable)delete out.s;
+      report[X.encode_cell({r:first+r,c})]=out;rows[first+r]={hpt:[2,11,23].includes(r)?36:header?27:[8,20].includes(r)?12:21};
+    }
+    for(const merge of source['!merges']||[])if(merge.e.r<32)merges.push({s:{r:first+merge.s.r,c:merge.s.c},e:{r:first+merge.e.r,c:merge.e.c}});
+    report['!ref']=X.encode_range({s:range.s,e:{r:Math.max(range.e.r,first+31),c:Math.max(range.e.c,10)}});
+    workbook.doiReportRange={first,last:first+31};
   };
 
   global.fillServiceLevelReport = function(workbook,period){

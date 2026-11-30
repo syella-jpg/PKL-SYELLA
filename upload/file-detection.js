@@ -13,6 +13,7 @@
     }
     const text = labels.join('\n');
     const file = normalize(filename);
+    if(book.Sheets._TEMPLATE?.A1?.v==='KONIMEX_DOI_V1'){const period=String(book.Sheets._TEMPLATE?.A2?.v||'').match(/^(20\d{2})-(0[1-9]|1[0-2])$/);return {choices:[{section:'DOI',label:'DOI'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};}
     if(book.Sheets._TEMPLATE?.A1?.v==='KONIMEX_NEAR_ED_V1'){const period=String(book.Sheets._TEMPLATE?.A4?.v||'').match(/^(20\d{2})-(0[1-9]|1[0-2])$/);return {choices:[{section:'NEAR ED',label:'NEAR ED'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};}
     const distrMonths=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
     const distrShort=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];

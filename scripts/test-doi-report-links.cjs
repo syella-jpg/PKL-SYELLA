@@ -1,0 +1,37 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),X=require('/tmp/target-sheetjs.js');
+const text=fs.readFileSync('dashboard/report-templates.js','utf8'),start=text.indexOf('  global.appendDoiReportTable=function'),end=text.indexOf('  global.fillServiceLevelReport',start);
+const global={XLSX:X};vm.runInNewContext(text.slice(start,end),{global});
+const report=X.utils.aoa_to_sheet([['Existing report',12],['Service Level',.97]]),source=X.utils.aoa_to_sheet([]);
+source['!ref']='A1:K32';source.B1={t:'s',v:'Parameter'};source.C1={t:'s',v:'SEP 2026'};source.G4={t:'n',v:.5,f:'E4/C4-1',z:'0.00%'};source.E4={t:'n',v:15};source['!merges']=[{s:{r:0,c:2},e:{r:0,c:3}}];
+const book={Sheets:{LAPORAN:report,DOI:source},serviceLevelReportRange:{first:1,last:1}},before=JSON.stringify([report.A1,report.B1,report.A2,report.B2]);
+global.appendDoiReportTable(book);
+assert.equal(book.doiReportRange.first,4);assert.equal(report.G8.f,'DOI!G4');assert.equal(report.G8.z,'0.00%');
+assert.equal(JSON.stringify([report.A1,report.B1,report.A2,report.B2]),before);assert.equal(source.G4.f,'E4/C4-1');
+const length=report['!merges'].length;global.appendDoiReportTable(book);assert.equal(report['!merges'].length,length);
+console.log('PASS DOI immediately below Service Level, links to source formulas, merged headers, formatting, idempotence; existing LAPORAN cells unchanged.');
+// Test the actual PHP-produced ODS, including its self-closing separator rows.
+const previewStart=fs.readFileSync('dashboard/report-templates.js','utf8').indexOf('  global.readDoiReportPreview=function');
+const code=fs.readFileSync('dashboard/report-templates.js','utf8'),previewEnd=code.indexOf('  global.replaceDoiReportSheet=',previewStart);
+vm.runInNewContext(code.slice(previewStart,previewEnd),{global,TextEncoder,TextDecoder});
+const native=fs.readFileSync('/tmp/dummy-doi-layout.ods').toString('base64'),loaded=global.readDoiReportPreview(native);
+assert.equal(loaded.Sheets.DOI.B10.v,'BAGIAN');assert.equal(loaded.Sheets.DOI.B13.v,'GB 1');assert.equal(loaded.Sheets.DOI.B22.v,'BAGIAN');assert.equal(loaded.Sheets.DOI.B25.v,'GB 1');assert.equal(loaded.Sheets.DOI.G25.f,'F25/D25-1');
+const full={Sheets:{LAPORAN:X.utils.aoa_to_sheet([['Service Level']]),DOI:loaded.Sheets.DOI},serviceLevelReportRange:{first:0,last:0}};
+global.appendDoiReportTable(full);const first=full.doiReportRange.first;
+assert.equal(full.Sheets.LAPORAN[X.utils.encode_cell({r:first+9,c:1})].s.fill.fgColor.rgb,'99CCEE');
+assert.equal(full.Sheets.LAPORAN[X.utils.encode_cell({r:first+24,c:1})].s.fill.fgColor.rgb,'FFFFFF');
+assert.equal(full.Sheets.LAPORAN[X.utils.encode_cell({r:first+24,c:6})].f,'DOI!G25');
+assert(!full.Sheets.LAPORAN[X.utils.encode_cell({r:first,c:10})].s?.border);
+assert(full.Sheets.LAPORAN['!rows'][first+11].hpt>=36);
+console.log('PASS actual ODS blank separators, all header positions, GB row colors, growth source coordinates, no surplus borders, readable section-title heights.');
+// SheetJS drops formulas on string cells; the ODS presentation pass must explicitly retain direct DOI links.
+const styleStart=code.indexOf('  function preserveOnTimeFormulationStyles('),styleEnd=code.indexOf('  global.writeMtmOds=',styleStart);
+const context={global,TextEncoder,TextDecoder};vm.createContext(context);vm.runInContext(code.slice(styleStart,styleEnd)+';this.styleDoiExport=preserveOnTimeFormulationStyles;',context);
+full.SheetNames=['LAPORAN','DOI'];full.onTimeFormulationRange={first:0,last:0};
+const serialized=X.write(full,{type:'array',bookType:'ods'}),zip=X.CFB.read(new Uint8Array(serialized),{type:'array'});context.styleDoiExport(full,zip);
+const exported=new TextDecoder().decode(X.CFB.find(zip,'content.xml').content);
+assert(exported.includes('table:formula="of:=[$DOI.C25]"'),'STD text must have a direct ODF reference');
+assert(exported.includes('table:formula="of:=[$DOI.G25]"'),'Growth directly references DOI');
+assert(!exported.includes('IF(&apos;DOI'),'No IF wrapper for DOI references');
+fs.writeFileSync('/tmp/dummy-doi-direct-ref.ods',Buffer.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})));
+fs.writeFileSync('/tmp/dummy-doi-direct-ref.json',JSON.stringify({cell:X.utils.encode_cell({r:first+24,c:2})}));
+console.log('PASS serialized ODS direct links for text STD and numeric growth; dummy output prepared for Calc.');
