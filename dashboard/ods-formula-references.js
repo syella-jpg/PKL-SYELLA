@@ -40,5 +40,5 @@
   X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(content));
  }
  if(typeof module==='object'&&module.exports)module.exports={toOpenFormula,fixReportFormulaReferences};
- else root.fixReportFormulaReferences=fixReportFormulaReferences;
+ else {root.fixReportFormulaReferences=fixReportFormulaReferences;root.toReportOpenFormula=toOpenFormula;}
 })(typeof window!=='undefined'?window:globalThis);

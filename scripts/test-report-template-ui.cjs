@@ -13,28 +13,24 @@ let requested,download;
 const sectionSelect = {value:'MTM'};
 const periodSelect = element('periode'); periodSelect.value='';
 const context = {
- sectionSelect, periodSelect, $:element, LOCAL_FILE_MODE:true, URLSearchParams, busy:false,
+ sectionSelect, periodSelect, $:element, LOCAL_FILE_MODE:true, URLSearchParams, busy:false, AbortController,Uint8Array,clearTimeout(){},
  window:{addEventListener(){}}, updateIbRateField(){},
  URL:{createObjectURL:()=> 'blob:template',revokeObjectURL:()=>{}},
  setTimeout:fn=>fn(), setMsg:()=>assert.fail('Unexpected download error'),
  document:{createElement:()=>({click(){download=this.download;}})},
- fetch:async url=>{requested=url;return {ok:true,blob:async()=>({})};}
+ fetch:async url=>{requested=url;return {ok:true,blob:async()=>new Blob([new Uint8Array([0x50,0x4b,3,4])])};}
 };
 vm.createContext(context);vm.runInContext(html.slice(start,end),context);
 context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);
 assert.equal(element('downloadTemplate').disabled,true);
-assert(element('templateDescription').textContent.includes('Pilih Periode'));
-periodSelect.value='2027-02';context.updateTemplateDownload();
-assert.equal(element('downloadTemplate').disabled,false);
-assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('bulanan'));
-sectionSelect.value='IB';context.updateTemplateDownload();assert(element('templateDescription').textContent.includes('kumulatif'));
-sectionSelect.value='BIAYA';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('Realisasi'));
-sectionSelect.value='UNIT & Revenue';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('REVENUE'));
-sectionSelect.value='REVENUE VERSI EDP MNJ';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);
-sectionSelect.value='TARGET UNIT SELL OUT';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('GB 1–6'));
-sectionSelect.value='ETHICAL';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('HNA'));
-sectionSelect.value='BOD KX Sell In';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('PENJUALAN'));assert(element('templateDescription').textContent.includes('ROD'));
-sectionSelect.value='TARGET REVENUE';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,false);assert(element('templateDescription').textContent.includes('Rp (000)'));
+assert(!html.includes('templateDescription'),'No descriptions in template card for any section');
+assert.equal(element('templateTitle').textContent,'Template MTM');
+periodSelect.value='2027-02';
+for(const section of ['MTM','IB','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In','TARGET REVENUE','DOI','NEAR ED','BRANCH AVAILABILITY','complaint - Accident','DAFTAR','UPB DISTR']){
+ sectionSelect.value=section;context.updateTemplateDownload();
+ assert.equal(element('templateHelp').hidden,false);assert.equal(element('downloadTemplate').disabled,false);
+ assert.equal(element('templateTitle').textContent,'Template '+section+' · 2027-02');
+}
 sectionSelect.value='OTHER';context.updateTemplateDownload();assert.equal(element('templateHelp').hidden,true);
 sectionSelect.value='TARGET UNIT SELL OUT';
 (async()=>{
@@ -45,5 +41,5 @@ sectionSelect.value='TARGET UNIT SELL OUT';
  assert.equal(element('downloadTemplate').disabled,false);
  sectionSelect.value='BOD KX Sell In';await element('downloadTemplate').listeners.click();assert(requested.includes('section=BOD+KX+Sell+In'));assert.equal(download,'Template_BOD KX Sell In_2027-02.xlsx');
  sectionSelect.value='TARGET REVENUE';await element('downloadTemplate').listeners.click();assert(requested.includes('section=TARGET+REVENUE'));assert.equal(download,'Template_TARGET REVENUE_2027-02.xlsx');
- console.log('PASS supported sections show template instructions before period selection; valid period enables download using current section/period.');
+ console.log('PASS template cards show only section/period and download button; valid period enables download using current section/period.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -91,8 +91,6 @@
   .bar i { display: block; height: 100%; width: 0; background: var(--red); transition: width .15s; }
 
   .actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 28px; }
-  .actions .clear-local { margin-right: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); min-height: 40px; padding: 0 12px; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-  .actions .clear-local:hover { background: #f4f4f4; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 28px;
     border: 0; border-radius: 10px; background: var(--red); color: #fff;
@@ -108,8 +106,9 @@
 
   .template-help { margin-top: 18px; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; display: flex; align-items: center; gap: 16px; }
   .template-help[hidden] { display: none; }
+  .template-help > div { flex: 1; min-width: 0; }
   .template-help strong { font-size: 12px; }
-  .template-help p { font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 4px; }
+  .template-help p { margin: 4px 0 0; font-size: 11px; color: var(--muted); line-height: 1.6; }
   #downloadTemplate { flex-shrink: 0; padding: 10px 12px; border: 1px solid #e31e24; border-radius: 9px; color: #c8141a; background: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
   #downloadTemplate:disabled { opacity: .55; cursor: wait; }
   #bodUploadTypeHelp { font-size:12px;color:#64748b;line-height:1.6;margin:8px 0 16px; }
@@ -203,7 +202,7 @@
     </div>
 
     <div class="template-help" id="templateHelp" hidden>
-      <div><strong id="templateTitle">Template laporan</strong><p id="templateDescription"></p></div>
+      <div><strong id="templateTitle">Template laporan</strong><p>Silahkan unduh template</p></div>
       <button type="button" id="downloadTemplate">Unduh Template Excel</button>
     </div>
 
@@ -239,7 +238,6 @@
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
 
     <div class="actions">
-      <button type="button" class="clear-local" id="clearLocal">Hapus Data Tersimpan</button>
       <button type="submit" class="btn" id="submit">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
         <span id="btnText">Upload File</span>
@@ -369,55 +367,10 @@
     if (!visible) return;
     if (!validPeriod) {
       $("templateTitle").textContent = "Template " + section;
-      $("templateDescription").textContent = "Pilih Periode Laporan untuk mengunduh template.";
       return;
     }
     $("templateTitle").textContent = "Template " + section + " · " + period;
-    $("templateDescription").textContent = section === "BRANCH AVAILABILITY"
-      ? "Template menampilkan bulan sebelumnya dan bulan pilihan, beserta Index dan Growth MOM otomatis. Isi NON PARETO dan PARETO untuk OK, Kritis, dan Over. Masukkan persentase seperti 50%."
-      : section === "complaint - Accident"
-      ? "Isi jumlah dan rincian COMPLAINT untuk periode pilihan. Rincian Farmasi & Natpro dan Food menjadi komentar pada sel bulan terkait di laporan."
-      : section === "DOI"
-      ? "Template DOI untuk periode pilihan saja. Isi tiga tabel; data bulan lain diambil dari upload periode masing-masing untuk pembanding laporan."
-      : section === "NEAR ED"
-      ? "Sheet input terpisah GB 1–GB 6 dan ETHICAL, masing-masing menyediakan 200 baris produk. Isi Unit dan Rupiah tiap rentang stok sesuai sumber. Sheet NEAR ED dan TOP 10 NEAR ED terisi otomatis; TOP 10 mengambil nama produk dengan Rupiah terbesar untuk masing-masing kelompok dan rentang stok. Baris produk dapat ditambah/dihapus sebelum TOTAL."
-      : section === "BOD MNJ"
-      ? "Template ODS mengikuti file BOD MNJ terbaru: struktur, format, dan rumus dipertahankan. Tahun dan label S/D bulan mengikuti periode unduhan."
-      : section === "SERVICE LEVEL"
-      ? "Template ODS mengikuti tabel SERVICE LEVEL eksternal dan internal pada file sumber. Template raw data hanya berisi dua tabel: Eksternal dan Internal untuk tahun periode pilihan. Upload menyimpan tabel beserta format dan rumusnya ke database. Data terakhir pada tahun yang sama tersedia kembali saat mengunduh."
-      : section === "LAUNCH"
-      ? "Template ODS mengikuti file LAUNCH. Sel kosong aman; baris dan kolom data boleh ditambah atau dikurangi. Upload menyimpan sheet utuh per periode dan laporan menampilkannya dengan nama LAUNCH."
-      : section === "BOD JML SDM"
-      ? "Template ODS mengikuti file BOD JML SDM, termasuk rumus selisih dan total. Baris atau kolom kosong aman; upload menyimpan sheet utuh per periode dan laporan menampilkannya sebagai BOD JML SDM."
-      : section === "DAFTAR"
-      ? "Tabel mengikuti file sumber. Isi kolom JT dengan V atau X biasa; bagian yang belum ada datanya boleh kosong. Ringkasan menghitung V sebagai tepat waktu, sedangkan V dan X dihitung sebagai isian. Upload disimpan ke database per periode. Unduhan mengambil isian periode tersebut, atau data terakhir pada tahun yang sama. Baris dan rumus yang diubah tetap disimpan. File diunduh tanpa dibuka otomatis."
-      : ["BOD BI.Opr & BOD BI.SDM"].includes(section)
-      ? "Template ODS sesuai draft, dengan sheet Januari sampai bulan pilihan. Baris rincian boleh ditambah/dikurangi; pertahankan label subtotal dan total. Isi kumulatif dalam ribuan Rupiah. Dilengkapi sheet BOD BI.Opr dan BOD BI.SDM; tahun serta YTD mengikuti periode unduhan. Upload menyimpan data ke database; unduhan berikutnya melanjutkan data tahun yang sama, dengan bulan baru kosong mengikuti kerangka dan rumus bulan sebelumnya."
-      : section === "UPB DISTR"
-      ? "Sheet Januari sampai bulan pilihan, masing-masing dengan tabel GB 1–6, Ethical, dan Non Konimex; template awal menyediakan 2.500 baris per kelompok. Isi data masing-masing bulan dalam Rupiah, bukan kumulatif. REKAP mengambil total bulan tersebut /1000, lalu menghitung YTD dan kontribusi. Data tersimpan diteruskan; bulan baru mengikuti kerangka dan rumus bulan sebelumnya dengan isian kosong. Perubahan rumus tabel bulanan dan kolom bulan di REKAP menjadi acuan bulan berikutnya setelah upload. Baris input kosong dirapikan; data, rumus, dan sel yang dirujuk rumus dipertahankan. Baris produk boleh ditambah/dihapus; pertahankan judul, header, dan subtotal."
-      : section === "DATA PARETO UPB"
-      ? "Dua tabel sesuai sheet sumber: berdasarkan unit produk dan Rupiah produk. Isi atau tempel data pada template ini, lalu upload. Sheet beserta formatnya masuk langsung ke DATA PARETO UPB pada laporan untuk periode yang sama."
-      : section === "UPB non BJ"
-      ? "Tabel ringkasan, Bahan Baku, Bahan Kemas, dan WIP mengikuti contoh ODS. Isi nilai bulanan dalam Rupiah; ringkasan dalam (000). Tahun dan YTD mengikuti periode unduhan. Baris rincian boleh ditambah/dihapus di dalam tabel; pertahankan judul, header BAGIAN, dan baris TOTAL."
-      : section === "UPB BJ kx"
-      ? "Sheet Januari sampai bulan pilihan berisi data kumulatif. REKAP menghitung nilai bulanan dengan selisih kumulatif. Upload ODS untuk menyimpan isian; unduhan berikutnya melanjutkan data tahun yang sama, dengan bulan baru menyalin kerangka dan rumus bulan sebelumnya; identitas produk, kategori, kuantiti, satuan, dan nilai inputnya kosong. Januari kosong jika belum ada upload pada tahun tersebut."
-      : section === "MNJ"
-      ? "Satu tabel DCM, Revenue, dan Biaya untuk tahun yang dipilih. Isi Target Awal, Target Rolling, dan Aktual bulanan dalam (000.000); YTD, Full Year, dan persentase dihitung otomatis."
-      : section === "TARGET REVENUE"
-      ? "Enam sheet GB 1–6, masing-masing berisi rincian produk kategori A/B/C/D dan Non Target. Isi target dalam Rp (000); subtotal dan total dihitung otomatis. Baris produk boleh ditambah/dihapus. Unduhan lanjutan hanya memuat produk tersimpan. Januari dimulai kosong dengan 50 baris per kategori."
-      : section === "BOD KX Sell In"
-      ? "Pilih jenis Laporan Penjualan atau ROD, lalu unggah lewat File Dokumen. Hasilnya otomatis mengisi sheet PENJUALAN atau ROD pada template. Sub Total dan Unit × Harga Beli dihitung otomatis. Template awal menyediakan 200 baris per tabel; unduhan lanjutan mengikuti isian tersimpan."
-      : section === "ETHICAL"
-      ? "Empat tabel rincian produk. Setiap bulan berisi TARGET dan REAL, masing-masing UNIT dan HNA; subtotal, Existing, dan NP dihitung otomatis. Upload sekali di ETHICAL untuk mengisi kedua laporan."
-      : section === "TARGET UNIT SELL OUT"
-      ? "Sheet GB 1–6 terpisah, masing-masing dengan tabel kategori A/B/C/D dengan baris produk yang dapat ditambah/dikurangi dan subtotal otomatis; Ethical terisi otomatis dari upload bagian ETHICAL; IB berisi tabel UNIT dua KPI kumulatif dan kalkulasi bulanan, tersambung dengan HRU pada template IB. Ringkasan dihitung otomatis. Isian diteruskan pada tahun yang sama; Januari dimulai kosong."
-      : ["UNIT & Revenue", "REVENUE VERSI EDP MNJ"].includes(section)
-      ? "Dua sheet: UNIT dan REVENUE, masing-masing dengan tabel GB 1–6 dan Ethical terpisah. Baris produk fleksibel; ringkasan Ethical tetap tersedia di bawah REVENUE. Data dibawa ke bulan berikutnya; Januari dimulai kosong."
-      : section === "BIAYA"
-      ? "Melanjutkan data BIAYA tersimpan pada tahun yang sama; Januari dimulai kosong. Dua sheet Target dan Realisasi, masing-masing enam tabel GB dengan subtotal otomatis. Baris produk fleksibel. Khusus 2025 memakai Target Rolling."
-      : section === "IB"
-      ? "Melanjutkan data IB tersimpan pada tahun yang sama; Januari dimulai kosong. Tiga sheet: IB Farma, IB Food, dan MCM. Isi Target dan Realisasi USD secara kumulatif; GM IB juga menyediakan tabel UNIT yang tersambung dengan TARGET UNIT SELL OUT."
-      : "Melanjutkan data MTM tersimpan pada tahun yang sama. Target Awal ditampilkan Januari–Desember; Januari mereset Rolling dan Aktual. Isi Target Awal, Target Rolling, dan Aktual bulanan dalam Rupiah penuh.";
+
   }
   periodSelect.addEventListener("change", updateTemplateDownload);
   window.addEventListener("pageshow", updateIbRateField);
@@ -1360,14 +1313,6 @@
     } finally {
       setBusy(false);
     }
-  });
-  $("clearLocal").addEventListener("click", () => {
-    if (!window.confirm("Hapus data laporan, target Revenue Selling Out, dan HJP Ethical yang tersimpan di browser ini?")) return;
-    localStorage.removeItem(PROCESSED_KEY);
-    localStorage.removeItem(TARGET_KEY);
-    localStorage.removeItem(SELL_OUT_TARGET_KEY);
-    localStorage.removeItem(ETHICAL_HJP_KEY);
-    setMsg("Data laporan yang tersimpan di browser sudah dihapus.", "ok");
   });
   window.initBodUploadType({ section:sectionSelect, period:periodSelect, isBusy:()=>busy });
 </script>

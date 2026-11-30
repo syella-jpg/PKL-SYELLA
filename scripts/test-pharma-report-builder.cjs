@@ -20,8 +20,8 @@ async function run(pharma,full=false){
  assert.ok(book?.Sheets.LAPORAN,messages.join('; '));
  assert.equal(book.Sheets.LAPORAN.I7.v,100);
  assert.ok(calls.includes('replaceEdpTemplateSheet'));assert.ok(calls.includes('replaceUnitTemplateSheet'));
- if(!full)for(const name of forbidden)assert.equal(calls.includes(name),!pharma,name);
+ if(!full)for(const name of forbidden){const appendix=['replaceDaftarTemplateSheet','replaceServiceLevelSheet','replaceLaunchTemplateSheet','replaceBodJmlSdmTemplateSheet','replaceBodBiReportSheets'].includes(name);assert.equal(calls.includes(name),!pharma&&!appendix,name);}
  if(full){assert.ok(calls.includes('appendAchievementGrowthReportTable'));assert.ok(!calls.includes('appendSalesMnjReportTable'));}
  assert.deepEqual(messages,[]);
 }
-(async()=>{await run(true);await run(false);await run(true,true);console.log('PASS Pharma Sell Out builder skips denied report sources, retains scoped UNIT/EDP and numeric chart values; admin dependencies unchanged.');})().catch(error=>{console.error(error);process.exitCode=1;});
+(async()=>{await run(true);await run(false);await run(true,true);console.log('PASS Pharma Sell Out builder skips denied report sources, retains scoped UNIT/EDP and numeric chart values; admin chart skips optional appendices.');})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -149,7 +149,7 @@
   global.writeMtmOds=function(workbook){
     const X=global.XLSX;
     let buffer=writeReportOdsBeforeUpb?writeReportOdsBeforeUpb(workbook):X.write(workbook,{type:"array",bookType:"ods",cellStyles:true});
-    if(!workbook.complaintNativeOds&&!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
+    if(!workbook.ratioUpbPeriod&&!workbook.complaintNativeOds&&!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
       if(!global.fixReportFormulaReferences)return buffer;
       const formulaZip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
       global.fixReportFormulaReferences(workbook,formulaZip,X);
@@ -174,6 +174,7 @@
     if(workbook.doiNativeOds)preserveNativeUpbOds(workbook,zip,workbook.doiNativeOds,'DOI','DOI_');
     if(workbook.branchAvailabilityNativeOds)preserveNativeUpbOds(workbook,zip,workbook.branchAvailabilityNativeOds,'BRANCH AVAILABILITY','BRANCHAVAIL_');
     preserveOnTimeFormulationStyles(workbook,zip);
+    if(global.preserveRatioUpbOds)global.preserveRatioUpbOds(workbook,zip);
     if(global.fixReportFormulaReferences)global.fixReportFormulaReferences(workbook,zip,X);
     return Uint8Array.from(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true})).buffer;
   };
