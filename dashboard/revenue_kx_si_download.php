@@ -293,6 +293,9 @@ foreach ($workbookSheetNames as $sheetName) {
     if ($sheetName === 'BRANCH AVAILABILITY') {
         require_once __DIR__.'/../includes/branch_availability.php';$branchBook=loadBranchAvailability($conn,$period);$output->addExternalSheet($branchBook->getSheetByName('BRANCH AVAILABILITY'));continue;
     }
+    if ($sheetName === 'complaint - Accident') {
+        require_once __DIR__.'/../includes/complaint_input.php';$complaintBook=loadComplaintReport($conn,$period);$output->addExternalSheet($complaintBook->getSheetByName('complaint - Accident'));continue;
+    }
     if ($sheetName === 'DOI') {
         require_once __DIR__.'/../includes/doi_input.php';
         $doiBook=loadDoiReport($conn,$period);$output->addExternalSheet($doiBook->getSheetByName('DOI'));continue;

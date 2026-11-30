@@ -16,6 +16,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     $locks=uploadPrecheckRows($db,'SELECT locked FROM report_upload_files WHERE section=? AND report_period=?','ss',[uploadCanonicalSection($section),$period]);
     if(!empty($locks[0]['locked']))throw new InvalidArgumentException('UPLOAD DITOLAK! Periode '.$period.' sudah terkunci. Hubungi pihak CSPPM untuk membuka periode tersebut.');
     if($section==='BRANCH AVAILABILITY'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/branch_availability.php';readBranchAvailability(file_get_contents($path),$period);return;}
+    if($section==='complaint - Accident'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/complaint_input.php';$check=canonicalComplaintInput(file_get_contents($path),$period);$check->disconnectWorksheets();return;}
     if($section==='DOI'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/doi_input.php';readDoiInput(file_get_contents($path),$period);return;}
     $native=['SERVICE LEVEL'=>'service_level_input','BOD MNJ'=>'BOD MNJ','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
     if(isset($native[$section])){

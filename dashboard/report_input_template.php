@@ -46,6 +46,13 @@ try {
         header('Cache-Control: no-store');echo protectRawNativePeriod($bytes,$period);return;
     }
     reportInputTemplateSpec($section, $period);
+    if($section==='complaint - Accident'){
+        require_once __DIR__.'/../includes/complaint_input.php';
+        $conn=openReportConnection();try{$book=buildComplaintInput($period,$conn);}finally{$conn->close();}
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="Template_COMPLAINT_'.$period.'.xlsx"');header('Cache-Control: no-store');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');$book->disconnectWorksheets();return;
+    }
     if($section==='SERVICE LEVEL'){
         require_once __DIR__.'/../includes/service_level_input_store.php';require_once __DIR__.'/../includes/database.php';
         $conn=openReportConnection();try{$bytes=loadServiceLevelInputOds($conn,$period,true);}finally{$conn->close();}

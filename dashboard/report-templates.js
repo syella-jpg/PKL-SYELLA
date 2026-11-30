@@ -149,7 +149,7 @@
   global.writeMtmOds=function(workbook){
     const X=global.XLSX;
     let buffer=writeReportOdsBeforeUpb?writeReportOdsBeforeUpb(workbook):X.write(workbook,{type:"array",bookType:"ods",cellStyles:true});
-    if(!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
+    if(!workbook.complaintNativeOds&&!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
       if(!global.fixReportFormulaReferences)return buffer;
       const formulaZip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
       global.fixReportFormulaReferences(workbook,formulaZip,X);
@@ -170,6 +170,7 @@
       preserveNativeUpbOds(workbook,zip,workbook.nearEdNativeOds,'NEAR ED','NEARED_');
       preserveNativeUpbOds(workbook,zip,workbook.nearEdNativeOds,'TOP 10 NEAR ED','TOPNEARED_');
     }
+    if(workbook.complaintNativeOds)preserveNativeUpbOds(workbook,zip,workbook.complaintNativeOds,'complaint - Accident','COMPLAINT_');
     if(workbook.doiNativeOds)preserveNativeUpbOds(workbook,zip,workbook.doiNativeOds,'DOI','DOI_');
     if(workbook.branchAvailabilityNativeOds)preserveNativeUpbOds(workbook,zip,workbook.branchAvailabilityNativeOds,'BRANCH AVAILABILITY','BRANCHAVAIL_');
     preserveOnTimeFormulationStyles(workbook,zip);
@@ -266,6 +267,7 @@
     if(!sheet)throw new Error('Sheet SERVICE LEVEL tidak ditemukan.');
     workbook.Sheets['SERVICE LEVEL']=sheet;workbook.SheetNames=workbook.SheetNames.filter(name=>name!=='SERVICE LEVEL');workbook.SheetNames.splice(Math.max(0,workbook.SheetNames.indexOf('LAPORAN')+1),0,'SERVICE LEVEL');workbook.serviceLevelNativeOds=native;
     const appendixResults=await Promise.allSettled([
+      global.replaceComplaintReportSheet(workbook,period),
       global.replaceNearEdReportSheets(workbook,period),
       global.replaceDoiReportSheet(workbook,period)
     ]);
@@ -279,6 +281,13 @@
     const xml=new TextDecoder().decode(entry.content).replace(/<table:table-row\b([^>]*?)\/>/g,'<table:table-row$1><table:table-cell/></table:table-row>');
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
     return X.read(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true}),{type:'array',cellStyles:true,cellNF:true});
+  };
+  global.replaceComplaintReportSheet=async function(workbook,period){
+    const native=await loadUpbReportData('complaint_report_api.php',period);
+    const source=global.readDoiReportPreview(native),name='complaint - Accident';
+    if(!source.Sheets[name])throw new Error('Sheet complaint - Accident tidak ditemukan.');
+    workbook.Sheets[name]=source.Sheets[name];if(!workbook.SheetNames.includes(name))workbook.SheetNames.push(name);
+    workbook.complaintNativeOds=native;
   };
   global.replaceBranchAvailabilitySheet=async function(workbook,period){
     const response=await fetchReportApi(apiBase+'branch_availability_report_api.php?'+new URLSearchParams({period}),{cache:'no-store'});

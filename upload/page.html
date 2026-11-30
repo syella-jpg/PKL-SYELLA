@@ -259,8 +259,8 @@
 (()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.username!=='admin 2')return;const a=document.createElement('a');a.textContent='Kelola File';a.href="kelola-file.html";a.className="back-menu";document.querySelector(".upload-nav")?.append(a);})();
 </script>
 <script src="upload-notice.js?v=20261124"></script>
-<script src="upload-access.js?v=branch-availability-20261130"></script>
-<script src="file-detection.js?v=branch-availability-20261130"></script>
+<script src="upload-access.js?v=complaint-comments-20261130"></script>
+<script src="file-detection.js?v=complaint-comments-20261130"></script>
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
@@ -362,7 +362,7 @@
 
   function updateTemplateDownload() {
     const section = sectionSelect.value.trim(), period = periodSelect.value;
-    const visible = ["BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
+    const visible = ["complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
     const validPeriod = /^20\d{2}-(0[1-9]|1[0-2])$/.test(period);
     $("downloadTemplate").textContent = ["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? "Unduh Template ODS" : "Unduh Template Excel";
     $("templateHelp").hidden = !visible;
@@ -376,6 +376,8 @@
     $("templateTitle").textContent = "Template " + section + " · " + period;
     $("templateDescription").textContent = section === "BRANCH AVAILABILITY"
       ? "Template menampilkan bulan sebelumnya dan bulan pilihan, beserta Index dan Growth MOM otomatis. Isi NON PARETO dan PARETO untuk OK, Kritis, dan Over. Masukkan persentase seperti 50%."
+      : section === "complaint - Accident"
+      ? "Isi jumlah dan rincian COMPLAINT untuk periode pilihan. Rincian Farmasi & Natpro dan Food menjadi komentar pada sel bulan terkait di laporan."
       : section === "DOI"
       ? "Template DOI untuk periode pilihan saja. Isi tiga tabel; data bulan lain diambil dari upload periode masing-masing untuk pembanding laporan."
       : section === "NEAR ED"
@@ -422,7 +424,7 @@
   window.addEventListener("pageshow", updateIbRateField);
   $("downloadTemplate").addEventListener("click", async () => {
     const section = sectionSelect.value.trim(), period = periodSelect.value;
-    if (!["BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
+    if (!["complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
     const button = $("downloadTemplate");
     button.disabled = true;
     const downloadController = new AbortController();
@@ -1095,6 +1097,13 @@
         const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||'Upload BRANCH AVAILABILITY gagal.');
         barFill.style.width='100%';setMsg('BRANCH AVAILABILITY tersimpan untuk '+result.period+'. Tabel di bawah DOI FG tersedia di laporan.','ok');clearFile();return;
+      }
+      if (sectionSelect.value === "complaint - Accident") {
+        const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
+        const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=complaint_input_api':'../api/report.php?endpoint=complaint_input_api';
+        const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
+        if(!response.ok||!result?.success)throw new Error(result?.message||'Upload COMPLAINT gagal.');
+        barFill.style.width='100%';setMsg('COMPLAINT tersimpan untuk '+result.period+'.','ok');clearFile();return;
       }
       if (sectionSelect.value === "DOI") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
