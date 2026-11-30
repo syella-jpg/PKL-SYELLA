@@ -207,7 +207,7 @@
 <script src="mtm-contribution-report.js?v=budget-growth-20261104"></script>
 <script src="mtm-appendix.js?v=right-percent-cells-20261103"></script>
 <script src="ods-formula-references.js?v=20261130"></script>
-<script src="report-templates.js?v=ods-source-refs-20261130"></script>
+<script src="report-templates.js?v=branch-index-ods-20261130"></script>
 <link rel="stylesheet" href="revenue-so-detail.css?v=wide-pair-20261124">
 <script src="revenue-so-detail.js?v=inline-download-20261124"></script>
 <script src="analysis-store.js?v=period-20261124"></script>
@@ -1134,7 +1134,7 @@
         }
       }
     });
-    const workbookSheetNames = ["LAPORAN", "SERVICE LEVEL", "IB", "ETHICAL", "MNJ", "MTM", "UNIT", "REVENUE EDP MNJ", "DAFTAR", "LAUNCH", "BOD KX SELL IN", "BOD MNJ", "BOD JML SDM", "BOD BI.SDM", "BOD BI.Opr", "RATIO UPB", "UPB BJ kx", "UPB non BJ", "UPB DISTR", "PARETO UPB DISTR AGT 26", "complaint - Accident", "NEAR ED", "TOP 10 NEAR ED", "DOI"];
+    const workbookSheetNames = ["LAPORAN", "SERVICE LEVEL", "IB", "ETHICAL", "MNJ", "MTM", "UNIT", "REVENUE EDP MNJ", "DAFTAR", "LAUNCH", "BOD KX SELL IN", "BOD MNJ", "BOD JML SDM", "BOD BI.SDM", "BOD BI.Opr", "RATIO UPB", "UPB BJ kx", "UPB non BJ", "UPB DISTR", "PARETO UPB DISTR AGT 26", "complaint - Accident", "NEAR ED", "TOP 10 NEAR ED", "DOI", "BRANCH AVAILABILITY"];
     for (let r = 2; r < data.length; r++) {
       for (let c = 2; c < 14; c++) {
         const address = XLSX.utils.encode_cell({ r, c });
@@ -1146,6 +1146,7 @@
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sourceData), "UNIT");
     workbookSheetNames.filter((name) => !["LAPORAN", "UNIT"].includes(name)).forEach((name) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([]), name));
     if (!pharmaOnly) {
+      if (!options.chartOnly) {
       await replaceDaftarTemplateSheet(workbook,selectedPeriod);
       await replaceServiceLevelSheet(workbook,selectedPeriod);
       try { await replaceLaunchTemplateSheet(workbook,selectedPeriod); }
@@ -1154,6 +1155,7 @@
       catch(error) { toast(error.message || "Template sheet BOD JML SDM gagal dimuat."); return; }
       try { await replaceBodBiReportSheets(workbook,selectedPeriod); }
       catch(error) { toast(error.message || "Data laporan BOD gagal dimuat."); return; }
+      }
       try { await replaceIBTemplateSheet(workbook, selectedPeriod); }
       catch (error) { toast(error.message || "Template sheet IB gagal dimuat."); return; }
     }

@@ -120,13 +120,13 @@
           const inCompliance=compliance&&r>=compliance.first&&r<=compliance.last&&col<=5;
           const service=workbook.serviceLevelReportRange;
           const inService=service&&r>=service.first&&r<=service.last&&col<=4;
-          const doi=workbook.doiReportRange,inDoi=doi&&r>=doi.first&&r<=doi.last&&col<=10;
+          const doi=workbook.doiReportRange,branch=workbook.branchAvailabilityRange,inDoi=(doi&&r>=doi.first&&r<=doi.last&&col<=10)||(branch&&r>=branch.first&&r<=branch.last&&col<=13);
           if(!inDoi&&!inService&&!inCompliance&&!inCost&&(r<block.first||r>block.last||col>7))return cell;
           const reportCell=workbook.Sheets.LAPORAN[X.utils.encode_cell({r,c:col})],s=reportCell?.s;if(!s)return cell;
           const parent=tag.match(/table:style-name="([^"]+)"/)?.[1]||"Default",fill=s.fill?.fgColor?.rgb||"FFFFFF",bold=!!s.font?.bold,indent=s.alignment?.indent||0;
-          const percent=reportCell.z==='0.00%',integer=reportCell.z==='#,##0',italic=!!s.font?.italic;
+          const percent=reportCell.z==='0.00%',integer=reportCell.z==='#,##0',decimal2=reportCell.z==='0.00',italic=!!s.font?.italic;
           const doiAlign=inDoi?s.alignment?.horizontal:null,doiWrap=inDoi&&!!s.alignment?.wrapText;
-          const key=JSON.stringify([parent,fill,bold,indent,!!s.border,percent,integer,italic,doiAlign,doiWrap]);if(!styles.has(key))styles.set(key,{name:"OTFStyle"+styles.size,parent,fill,bold,indent,border:!!s.border,percent,integer,italic,doiAlign,doiWrap});const style=styles.get(key);
+          const key=JSON.stringify([parent,fill,bold,indent,!!s.border,percent,integer,decimal2,italic,doiAlign,doiWrap]);if(!styles.has(key))styles.set(key,{name:"OTFStyle"+styles.size,parent,fill,bold,indent,border:!!s.border,percent,integer,decimal2,italic,doiAlign,doiWrap});const style=styles.get(key);
           let opening=/table:style-name=/.test(tag)?tag.replace(/table:style-name="[^"]*"/,'table:style-name="'+style.name+'"'):tag.replace(/(\/?>)$/,' table:style-name="'+style.name+'"$1');
           if(inDoi&&/^DOI![A-Z]+[0-9]+$/.test(reportCell.f||'')){
             const formula='of:=[$DOI.'+reportCell.f.slice(4)+']';
@@ -142,13 +142,14 @@
     });
     const percentStyle='<number:percentage-style style:name="OTFPercent2"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text></number:percentage-style>';
     const integerStyle='<number:number-style style:name="OTFInteger" number:language="en" number:country="US"><number:number number:decimal-places="0" number:min-integer-digits="1" number:grouping="true"/></number:number-style>';
-    const defs=percentStyle+integerStyle+Array.from(styles.values(),s=>'<style:style style:name="'+s.name+'" style:family="table-cell" style:parent-style-name="'+s.parent+'"'+(s.percent?' style:data-style-name="OTFPercent2"':s.integer?' style:data-style-name="OTFInteger"':'')+'><style:table-cell-properties fo:background-color="#'+s.fill+'"'+(s.border?' fo:border="0.5pt solid #000000"':'')+(s.doiWrap?' fo:wrap-option="wrap" style:vertical-align="middle"':'')+'/><style:paragraph-properties'+(s.doiAlign?' fo:text-align="'+({center:'center',right:'end',left:'start'}[s.doiAlign]||'start')+'"':'')+(s.indent?' fo:margin-left="0.4cm"':'')+'/><style:text-properties fo:font-weight="'+(s.bold?'bold':'normal')+'" fo:font-style="'+(s.italic?'italic':'normal')+'"/></style:style>').join("");
+    const decimalStyle='<number:number-style style:name="OTFDecimal2"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/></number:number-style>';
+    const defs=percentStyle+integerStyle+decimalStyle+Array.from(styles.values(),s=>'<style:style style:name="'+s.name+'" style:family="table-cell" style:parent-style-name="'+s.parent+'"'+(s.percent?' style:data-style-name="OTFPercent2"':s.integer?' style:data-style-name="OTFInteger"':s.decimal2?' style:data-style-name="OTFDecimal2"':'')+'><style:table-cell-properties fo:background-color="#'+s.fill+'"'+(s.border?' fo:border="0.5pt solid #000000"':'')+(s.doiWrap?' fo:wrap-option="wrap" style:vertical-align="middle"':'')+'/><style:paragraph-properties'+(s.doiAlign?' fo:text-align="'+({center:'center',right:'end',left:'start'}[s.doiAlign]||'start')+'"':'')+(s.indent?' fo:margin-left="0.4cm"':'')+'/><style:text-properties fo:font-weight="'+(s.bold?'bold':'normal')+'" fo:font-style="'+(s.italic?'italic':'normal')+'"/></style:style>').join("");
     xml=xml.replace('</office:automatic-styles>',defs+'</office:automatic-styles>');X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   }
   global.writeMtmOds=function(workbook){
     const X=global.XLSX;
     let buffer=writeReportOdsBeforeUpb?writeReportOdsBeforeUpb(workbook):X.write(workbook,{type:"array",bookType:"ods",cellStyles:true});
-    if(!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
+    if(!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){
       if(!global.fixReportFormulaReferences)return buffer;
       const formulaZip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
       global.fixReportFormulaReferences(workbook,formulaZip,X);
@@ -170,6 +171,7 @@
       preserveNativeUpbOds(workbook,zip,workbook.nearEdNativeOds,'TOP 10 NEAR ED','TOPNEARED_');
     }
     if(workbook.doiNativeOds)preserveNativeUpbOds(workbook,zip,workbook.doiNativeOds,'DOI','DOI_');
+    if(workbook.branchAvailabilityNativeOds)preserveNativeUpbOds(workbook,zip,workbook.branchAvailabilityNativeOds,'BRANCH AVAILABILITY','BRANCHAVAIL_');
     preserveOnTimeFormulationStyles(workbook,zip);
     if(global.fixReportFormulaReferences)global.fixReportFormulaReferences(workbook,zip,X);
     return Uint8Array.from(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true})).buffer;
@@ -274,12 +276,21 @@
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
     return X.read(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true}),{type:'array',cellStyles:true,cellNF:true});
   };
+  global.replaceBranchAvailabilitySheet=async function(workbook,period){
+    const response=await fetchReportApi(apiBase+'branch_availability_report_api.php?'+new URLSearchParams({period}),{cache:'no-store'});
+    const result=await response.json();if(!response.ok||!result.success||!result.base64)throw new Error(result.message||'Data BRANCH AVAILABILITY gagal dimuat.');
+    workbook.branchAvailabilitySource=result.source||null;
+    const native=result.base64,source=global.readDoiReportPreview(native);
+    const name='BRANCH AVAILABILITY';if(!source.Sheets[name])throw new Error('Sheet BRANCH AVAILABILITY tidak ditemukan.');
+    workbook.Sheets[name]=source.Sheets[name];if(!workbook.SheetNames.includes(name))workbook.SheetNames.push(name);workbook.branchAvailabilityNativeOds=native;
+  };
   global.replaceDoiReportSheet=async function(workbook,period){
     const native=await loadUpbReportData('doi_report_api.php',period);
     const source=global.readDoiReportPreview(native);
     if(!source.Sheets.DOI)throw new Error('Sheet DOI tidak ditemukan.');
     workbook.Sheets.DOI=source.Sheets.DOI;if(!workbook.SheetNames.includes('DOI'))workbook.SheetNames.push('DOI');
     workbook.doiNativeOds=native;
+    await global.replaceBranchAvailabilitySheet(workbook,period);
   };
   global.replaceNearEdReportSheets=async function(workbook,period){
     const base64=await loadUpbReportData('near_ed_input_api.php',period);
@@ -2613,6 +2624,23 @@
     for(const merge of source['!merges']||[])if(merge.e.r<32)merges.push({s:{r:first+merge.s.r,c:merge.s.c},e:{r:first+merge.e.r,c:merge.e.c}});
     report['!ref']=X.encode_range({s:range.s,e:{r:Math.max(range.e.r,first+31),c:Math.max(range.e.c,10)}});
     workbook.doiReportRange={first,last:first+31};
+    if(workbook.Sheets['BRANCH AVAILABILITY'])global.appendBranchAvailabilityTable(workbook);
+  };
+
+  global.appendBranchAvailabilityTable=function(workbook){
+    if(workbook.branchAvailabilityRange)return;
+    const source=workbook.Sheets['BRANCH AVAILABILITY'],report=workbook.Sheets.LAPORAN,X=global.XLSX.utils,doi=workbook.doiReportRange;
+    if(!source||!report||!doi)throw new Error('Sheet BRANCH AVAILABILITY atau DOI belum tersedia.');
+    const first=doi.last+3,range=X.decode_range(report['!ref']),merges=report['!merges']||(report['!merges']=[]),rows=report['!rows']||(report['!rows']=[]);
+    const border=Object.fromEntries(['top','bottom','left','right'].map(side=>[side,{style:'thin',color:{rgb:'000000'}}]));
+    for(let r=0;r<20;r++)for(let c=0;c<14;c++){
+      const address=X.encode_cell({r,c}),original=source[address],header=r<2;
+      const cell={...(original||{t:'s',v:''}),s:{font:{name:'Arial',sz:10,bold:header||[2,10,11,19].includes(r)},border,fill:{fgColor:{rgb:header?'99CCEE':'FFFFFF'}},alignment:{horizontal:header?'center':c>1?'right':'left',vertical:'center',wrapText:true}}};
+      if(c>=2&&((r>=3&&r<=10)||(r>=12&&r<=19))){cell.f="'BRANCH AVAILABILITY'!"+address;delete cell.w;if([2,3,5,6,7,9,10,11,13].includes(c))cell.z='0.00%';if([4,8,12].includes(c))cell.z='0.00';}
+      report[X.encode_cell({r:first+r,c})]=cell;rows[first+r]={hpt:header?30:22};
+    }
+    for(const m of source['!merges']||[])merges.push({s:{r:first+m.s.r,c:m.s.c},e:{r:first+m.e.r,c:m.e.c}});
+    report['!ref']=X.encode_range({s:range.s,e:{r:Math.max(range.e.r,first+19),c:Math.max(range.e.c,13)}});workbook.branchAvailabilityRange={first,last:first+19};
   };
 
   global.fillServiceLevelReport = function(workbook,period){

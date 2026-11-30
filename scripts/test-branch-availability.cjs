@@ -1,0 +1,12 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),X=require('/tmp/target-sheetjs.js'),{fixReportFormulaReferences}=require('../dashboard/ods-formula-references.js');
+const code=fs.readFileSync('dashboard/report-templates.js','utf8'),start=code.indexOf('  global.appendBranchAvailabilityTable=function'),end=code.indexOf('  global.fillServiceLevelReport',start),global={XLSX:X};vm.runInNewContext(code.slice(start,end),{global});
+const source=X.read(fs.readFileSync('/tmp/dummy-branch-availability.ods'),{type:'buffer',cellNF:true}).Sheets['BRANCH AVAILABILITY'];
+const report=X.utils.aoa_to_sheet([['Existing report',42]]),book={SheetNames:['LAPORAN','BRANCH AVAILABILITY'],Sheets:{LAPORAN:report,'BRANCH AVAILABILITY':source},doiReportRange:{first:0,last:31}};
+const old=JSON.stringify(report.A1);global.appendBranchAvailabilityTable(book);
+assert.equal(book.branchAvailabilityRange.first,34);assert.equal(report.B37.v,'NON PARETO');assert.equal(report.B46.v,'PARETO');assert.equal(report.F38.f,"'BRANCH AVAILABILITY'!F4");assert.equal(report.F38.z,'0.00%');assert.equal(report.E38.z,'0.00');assert.equal(JSON.stringify(report.A1),old);
+const count=report['!merges'].length;global.appendBranchAvailabilityTable(book);assert.equal(report['!merges'].length,count);
+const bytes=X.write(book,{type:'array',bookType:'ods'}),zip=X.CFB.read(new Uint8Array(bytes),{type:'array'});const styleStart=code.indexOf('  function preserveOnTimeFormulationStyles('),styleEnd=code.indexOf('  global.writeMtmOds=',styleStart);
+const context={global,TextEncoder,TextDecoder};vm.createContext(context);vm.runInContext(code.slice(styleStart,styleEnd)+';this.styleExport=preserveOnTimeFormulationStyles;',context);book.onTimeFormulationRange={first:1000,last:1000};context.styleExport(book,zip);fixReportFormulaReferences(book,zip,X);
+const xml=new TextDecoder().decode(X.CFB.find(zip,'content.xml').content);assert(xml.includes('style:data-style-name="OTFDecimal2"'));assert(xml.includes('number:decimal-places="2"'));assert(xml.includes("of:=[$'BRANCH AVAILABILITY'.F4]"));
+fs.writeFileSync('/tmp/dummy-branch-availability-report.ods',Buffer.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})));
+console.log('PASS branch table directly below DOI FG, two sections, merged headers, direct source formulas, percentage format, existing cells unchanged. Dummy ODS ready for Calc.');
