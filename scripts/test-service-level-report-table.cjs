@@ -1,6 +1,8 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),X=require('/tmp/target-sheetjs.js');
 const ctx={window:{XLSX:X},location:{protocol:'file:',hostname:''},document:{},URL,URLSearchParams,TextEncoder,TextDecoder,Uint8Array};
 vm.runInNewContext(fs.readFileSync('dashboard/report-templates.js','utf8'),ctx);
+// DOI has separate integration tests; these fixtures cover Compliance/Service Level only.
+ctx.window.appendDoiReportTable=()=>{};
 for(const period of ['2026-10','2027-09']){
  const year=Number(period.slice(0,4)),month=Number(period.slice(5,7)),source={'!ref':'A1:Q70'},expected=[];
  let r=2;

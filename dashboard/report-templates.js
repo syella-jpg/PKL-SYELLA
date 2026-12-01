@@ -2584,7 +2584,38 @@
     const last=first+1+labels.length;
     sheet['!ref']=X.encode_range({s:range.s,e:{r:last,c:Math.max(range.e.c,5)}});
     workbook.complianceLevelRange={first,last};
+    global.fillComplianceLevelReport(workbook,period);
     global.appendServiceLevelReportTable(workbook,period);
+  };
+
+  global.fillComplianceLevelReport = function(workbook,period){
+    const sheet=workbook.Sheets.LAPORAN,block=workbook.complianceLevelRange,X=global.XLSX.utils;
+    if(!sheet||!block)return;
+    const sourceName=workbook.SheetNames.find(name=>name.trim().toLowerCase()==='complaint - accident')||'complaint - Accident';
+    const source=workbook.Sheets[sourceName],first=block.first;
+    const numeric=value=>typeof value==='number'&&Number.isFinite(value);
+    const put=(row,col,value,formula,percentage=false)=>{
+      const address=X.encode_cell({r:row,c:col}),cell={...(sheet[address]||{}),t:numeric(value)?'n':'s',v:numeric(value)?value:'',z:percentage?'0.00%':'#,##0'};
+      delete cell.f;delete cell.F;delete cell.w;
+      if(formula)cell.f=formula;
+      cell.s={...(cell.s||{}),alignment:{...(cell.s?.alignment||{}),horizontal:'right'}};
+      sheet[address]=cell;
+    };
+    const reference=(row,col,address)=>put(row,col,source?.[address]?.v,"'"+sourceName.replace(/'/g,"''")+"'!"+address);
+    const complaint=first+5,farmasi=first+6,food=first+7,accident=first+9;
+    for(const [row,addresses]of [[farmasi,['P17','B17','B9']],[food,['P18','B18','B12']],[accident,['P29','B29','B28']]]){
+      addresses.forEach((address,i)=>reference(row,i+2,address));
+    }
+    for(let col=2;col<=4;col++){
+      const a=X.encode_cell({r:farmasi,c:col}),b=X.encode_cell({r:food,c:col}),av=sheet[a]?.v,bv=sheet[b]?.v;
+      put(complaint,col,numeric(av)||numeric(bv)?(numeric(av)?av:0)+(numeric(bv)?bv:0):'',a+'+'+b);
+    }
+    for(const row of [complaint,farmasi,food,accident]){
+      const current=X.encode_cell({r:row,c:4}),previous=X.encode_cell({r:row,c:3}),a=sheet[current]?.v,b=sheet[previous]?.v;
+      put(row,5,numeric(a)&&numeric(b)&&b!==0?a/b-1:'','IFERROR('+current+'/'+previous+'-1,"")',true);
+    }
+    // Recall figures supplied with the compliance table example.
+    [3,0,0].forEach((value,i)=>put(first+3,i+2,value));
   };
 
   global.appendServiceLevelReportTable = function(workbook,period){
