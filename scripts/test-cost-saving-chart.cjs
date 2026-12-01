@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),window={};
+vm.runInNewContext(fs.readFileSync('dashboard/cost-saving-chart.js','utf8'),{window});
+const C=window.CostSavingChart,s={A1:{v:'COST SAVING YTD SEP 2026'},B3:{v:1500000},C3:{v:1200000},B4:{v:500000},C4:{v:300000}},book={Sheets:{'COST SAVING':s}},before=JSON.stringify(book);
+assert.equal(C.tabs.length,1);assert.equal(C.tabs[0],'TOTAL');
+const d=C.data(book,'TOTAL','2026-10',{period:'2026-09'});
+assert.equal(d.actual,'2026-09');assert.equal(d.total.target,2000000);assert.equal(d.total.real,1500000);assert.equal(d.total.achievement,.75);assert.equal(d.total.contribution,1);assert.equal(d.cards[0],'2,000,000');
+assert.equal(d.items[0].achievement,.8);assert.equal(d.items[0].contribution,.8);assert.equal(d.items.length,7);
+const svg=C.svg(d);assert(svg.includes('COST SAVING YTD SEP 2026'));assert(svg.includes('fill="#C00000"'));assert(svg.includes('1,200,000'));assert(svg.includes('<title>PURCHASING'));assert(!svg.includes('NaN'));assert.equal(JSON.stringify(book),before);
+s.B3={v:0};s.C3={v:0};const z=C.data(book,'TOTAL','2026-10');assert.equal(z.items[0].real,0);assert.equal(z.items[0].achievement,null);assert.equal(z.items[0].contribution,0);assert(C.svg(z).includes('<rect'));
+s.C3={v:-200};assert(!C.svg(C.data(book,'TOTAL','2026-10')).includes('NaN'));
+assert.equal(C.data({Sheets:{'COST SAVING':{}}},'TOTAL','2026-10').hasData,false);assert.throws(()=>C.data(book,'UNKNOWN','2026-10'));
+const html=fs.readFileSync('dashboard/Cost Saving.html','utf8');for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g))if(m[1].trim())new vm.Script(m[1]);assert(html.includes("endpoint:'cost_saving_report_api'"));assert(html.includes('chart-hover.js'));assert(fs.readFileSync('menu/page.html','utf8').includes("'Cost Saving': '../dashboard/Cost%20Saving.html'"));
+console.log('PASS Cost Saving: totals, divisions, percentages, comma grouping, source caption, blank/zero/negative values, hover titles, source preservation and page integration. Dummy data only.');

@@ -10,7 +10,7 @@
   const list=issues.map(r=>{
    const heading='<strong>'+esc(r.label)+'</strong>';
    if(r.state==='unverified')return '<li>'+heading+'<span>Data tahun '+esc(period.slice(0,4))+' tersedia; kelengkapan bulan belum dapat dipastikan.</span></li>';
-   const message=r.annual?'Target tahun '+period.slice(0,4)+' belum tersedia.':'Belum lengkap.';
+   const message=r.annual?'Target tahun '+period.slice(0,4)+' belum tersedia.':(r.period&&r.period!==period?periodLabel(r.period)+' belum lengkap.':'Belum lengkap.');
    // The upload catalog is not proof of which workbook values were used. State the
    // available source month explicitly, rather than inventing chart provenance.
    const note=r.source_period?'(data sumber tersedia: '+periodLabel(r.source_period)+')':r.latest_period?'(unggahan tersedia: '+periodLabel(r.latest_period)+'; data periode ini belum tersedia)':'(belum ada data sumber)';
