@@ -174,6 +174,7 @@
         <option value="UPB DISTR"></option>
         <option value="DATA PARETO UPB"></option>
         <option value="complaint - Accident"></option>
+        <option value="COST SAVING"></option>
         <option value="BRANCH AVAILABILITY"></option>
         <option value="DOI"></option>
         <option value="NEAR ED"></option>
@@ -256,8 +257,8 @@
 (()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.username!=='admin 2')return;const a=document.createElement('a');a.textContent='Kelola File';a.href="kelola-file.html";a.className="back-menu";document.querySelector(".upload-nav")?.append(a);})();
 </script>
 <script src="upload-notice.js?v=20261124"></script>
-<script src="upload-access.js?v=complaint-comments-20261130"></script>
-<script src="file-detection.js?v=mnj-detection-20261130"></script>
+<script src="upload-access.js?v=cost-saving-20261201"></script>
+<script src="file-detection.js?v=cost-saving-20261201"></script>
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
@@ -359,7 +360,7 @@
 
   function updateTemplateDownload() {
     const section = sectionSelect.value.trim(), period = periodSelect.value;
-    const visible = ["complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
+    const visible = ["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
     const validPeriod = /^20\d{2}-(0[1-9]|1[0-2])$/.test(period);
     $("downloadTemplate").textContent = ["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? "Unduh Template ODS" : "Unduh Template Excel";
     $("templateHelp").hidden = !visible;
@@ -376,7 +377,7 @@
   window.addEventListener("pageshow", updateIbRateField);
   $("downloadTemplate").addEventListener("click", async () => {
     const section = sectionSelect.value.trim(), period = periodSelect.value;
-    if (!["complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
+    if (!["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
     const button = $("downloadTemplate");
     button.disabled = true;
     const downloadController = new AbortController();
@@ -1042,6 +1043,13 @@
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload SERVICE LEVEL gagal.");
         barFill.style.width="100%";setMsg("SERVICE LEVEL tersimpan untuk "+result.period+". Sheet tersedia pada template dan unduhan laporan.","ok");clearFile();return;
+      }
+      if (sectionSelect.value === "COST SAVING") {
+        const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
+        const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=cost_saving_input_api':'../api/report.php?endpoint=cost_saving_input_api';
+        const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
+        if(!response.ok||!result?.success)throw new Error(result?.message||'Upload COST SAVING gagal.');
+        barFill.style.width='100%';setMsg('COST SAVING tersimpan untuk '+result.period+'. Tabel COST SAVING tersedia di laporan.','ok');clearFile();return;
       }
       if (sectionSelect.value === "BRANCH AVAILABILITY") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);

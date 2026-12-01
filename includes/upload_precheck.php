@@ -15,6 +15,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     if(in_array($section,['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true)&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Sheet target terkunci di luar periode Januari. Hubungi pihak CSPPM untuk melakukan koreksi.');
     $locks=uploadPrecheckRows($db,'SELECT locked FROM report_upload_files WHERE section=? AND report_period=?','ss',[uploadCanonicalSection($section),$period]);
     if(!empty($locks[0]['locked']))throw new InvalidArgumentException('UPLOAD DITOLAK! Periode '.$period.' sudah terkunci. Hubungi pihak CSPPM untuk membuka periode tersebut.');
+    if($section==='COST SAVING'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/cost_saving_input.php';readCostSaving(file_get_contents($path),$period);return;}
     if($section==='BRANCH AVAILABILITY'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/branch_availability.php';readBranchAvailability(file_get_contents($path),$period);return;}
     if($section==='complaint - Accident'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/complaint_input.php';$check=canonicalComplaintInput(file_get_contents($path),$period);$check->disconnectWorksheets();return;}
     if($section==='DOI'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/doi_input.php';readDoiInput(file_get_contents($path),$period);return;}
