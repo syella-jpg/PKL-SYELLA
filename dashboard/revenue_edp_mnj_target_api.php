@@ -79,7 +79,7 @@ try {
     $payload = json_decode((string)file_get_contents('php://input'), true);
     $year = filter_var($payload['year'] ?? null, FILTER_VALIDATE_INT);
     $rows = $payload['rows'] ?? null;
-    if (!$year || $year < 2000 || $year > 2155 || !is_array($rows) || count($rows) !== (reportIsPharma()?4:12)) {
+    if (!$year || $year < 2000 || $year > 2155 || !is_array($rows) || count($rows) !== (reportIsPharma()?count(reportInputGbs())*2:12)) {
         http_response_code(400);
         throw new RuntimeException('Target EDP MNJ harus memiliki tahun dan 12 baris EXIST/NP GB 1–6.');
     }
@@ -112,7 +112,7 @@ try {
     }
 
     $conn->begin_transaction();
-    $delete = $conn->prepare('DELETE FROM revenue_edp_mnj_target WHERE periode_tahun = ?'.(reportIsPharma()?" AND product IN ('EXIST GB 1','NP GB 1','EXIST GB 4','NP GB 4')":''));
+    $delete = $conn->prepare('DELETE FROM revenue_edp_mnj_target WHERE periode_tahun = ?'.(reportIsPharma()?" AND product IN (".implode(',',array_map(static fn($gb)=>"'EXIST GB ".$gb."','NP GB ".$gb."'",reportInputGbs())).")":''));
     if (!$delete) throw new RuntimeException('Gagal menyiapkan penggantian target EDP MNJ: ' . $conn->error);
     $delete->bind_param('i', $year);
     if (!$delete->execute()) throw new RuntimeException('Target EDP MNJ lama gagal diganti: ' . $delete->error);

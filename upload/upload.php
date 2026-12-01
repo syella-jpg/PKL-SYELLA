@@ -939,11 +939,11 @@ try {
             require_once __DIR__.'/../includes/raw_actual_period.php';
             $oldHistory=loadUnitRevenueTemplateHistory($conn,$period);
             $oldRecords=$oldHistory['records']??[];
-            if(reportIsPharma())$oldRecords=array_values(array_filter($oldRecords,static fn($r)=>in_array(reportGb($r['gb']??''),[1,4],true)));
+            if(reportIsPharma())$oldRecords=array_values(array_filter($oldRecords,static fn($r)=>in_array(reportGb($r['gb']??''),reportInputGbs(),true)));
             assertRawActualPeriod($period,unitRevenueActualPeriodValues($oldRecords),unitRevenueActualPeriodValues($unitRevenueTemplateRecords));
             $spreadsheet->disconnectWorksheets();
             $spreadsheet = normalizeUnitRevenueInputTemplate($unitRevenueTemplateRecords);
-        }elseif(reportIsPharma())throw new InvalidArgumentException('Akun pharma harus memakai template UNIT & Revenue khusus GB 1 dan GB 4.');
+        }elseif(reportIsPharma())throw new InvalidArgumentException('Akun pharma harus memakai template UNIT & Revenue sesuai GB akun ini.');
         elseif(substr($period,5,2)!=='01'){
             require_once __DIR__.'/../includes/unit_revenue_template_history.php';
             $baseline=loadUnitRevenueTemplateHistory($conn,$period);
@@ -1122,7 +1122,7 @@ try {
         if ($lockPeriod->num_rows !== 1) throw new Exception('Pengunci periode upload tidak tersedia.');
         $lockPeriod->close();
 
-        $tagLegacyRows = $conn->prepare("UPDATE `{$tableName}` SET report_period = ? WHERE report_period IS NULL".(reportIsPharma()?" AND gb IN ('1','4','GB 1','GB 4')":""));
+        $tagLegacyRows = $conn->prepare("UPDATE `{$tableName}` SET report_period = ? WHERE report_period IS NULL".(reportIsPharma()?reportGbSql('gb',true):""));
         if (!$tagLegacyRows) throw new Exception('Gagal menandai periode data EDP lama: ' . $conn->error);
         $tagLegacyRows->bind_param('s', $period);
         if (!$tagLegacyRows->execute()) throw new Exception('Gagal menandai periode data EDP lama: ' . $tagLegacyRows->error);
@@ -1134,7 +1134,7 @@ try {
     // EDP uploads always replace both tables after acquiring the period lock.
     // Do not use the row count observed before another request committed.
     if ($unitStmt || ($existingRows > 0 && $replaceExistingPeriod)) {
-        $deletePeriod = $conn->prepare("DELETE FROM `{$tableName}` WHERE report_period = ?".(reportIsPharma()?" AND gb IN ('1','4','GB 1','GB 4')":""));
+        $deletePeriod = $conn->prepare("DELETE FROM `{$tableName}` WHERE report_period = ?".(reportIsPharma()?reportGbSql('gb',true):""));
         if (!$deletePeriod) {
             throw new Exception('Gagal menyiapkan penggantian data periode: ' . $conn->error);
         }
@@ -1144,7 +1144,7 @@ try {
         }
         $deletePeriod->close();
         if ($unitStmt) {
-            $deleteUnit = $conn->prepare('DELETE FROM `UNIT` WHERE report_period = ?'.(reportIsPharma()?" AND gb IN ('1','4','GB 1','GB 4')":''));
+            $deleteUnit = $conn->prepare('DELETE FROM `UNIT` WHERE report_period = ?'.(reportIsPharma()?reportGbSql('gb',true):''));
             if (!$deleteUnit) throw new Exception('Gagal menyiapkan penggantian periode UNIT: ' . $conn->error);
             $deleteUnit->bind_param('s', $period);
             if (!$deleteUnit->execute()) throw new Exception('Gagal mengganti data UNIT: ' . $deleteUnit->error);

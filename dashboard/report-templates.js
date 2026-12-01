@@ -4132,7 +4132,7 @@
     const sum = (row, rows) => write(row, "SUM(" + rows.map((r) => "I" + r).join(",") + ")",
       rows.reduce((total, r) => total + (Number(report["I" + r]?.v) || 0), 0));
     const gbRows = new Map();
-    for (const gb of (global.PortalAccess?.pharma() ? [1,4] : [1,2,3,4,5,6])) {
+    for (const gb of (global.PortalAccess?.pharma() ? (global.PortalAccess.gbs?.() || [1,4]) : [1,2,3,4,5,6])) {
       const row = findRow("GB " + gb);
       if (!row) throw new Error("Baris GB " + gb + " tidak ditemukan pada LAPORAN.");
       link(row + 1, "EXIST GB " + gb);
@@ -4223,7 +4223,7 @@
   };
 
   global.replaceEdpTemplateSheet = async function (workbook, period, revenueAchievement) {
-    const allowedGbs = global.PortalAccess?.pharma() ? [1, 4] : [1, 2, 3, 4, 5, 6];
+    const allowedGbs = global.PortalAccess?.pharma() ? (global.PortalAccess.gbs?.() || [1,4]) : [1, 2, 3, 4, 5, 6];
     if (!global.XLSX) throw new Error("Komponen spreadsheet belum dimuat.");
     const templateWorkbook = readStaticReportLayout("EDP",await readTemplate(), {
       type: "array",

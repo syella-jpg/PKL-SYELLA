@@ -7,7 +7,7 @@ header('Content-Type: application/json; charset=utf-8');header('Cache-Control: n
 $db=null;
 try{
     if(($_SERVER['REQUEST_METHOD']??'GET')!=='POST'){http_response_code(405);throw new InvalidArgumentException('Gunakan POST untuk pemeriksaan awal.');}
-    if(!in_array($GLOBALS['reportAccessUser']??'',['admin 1','admin 2','test 1','pharma'],true)){http_response_code(403);throw new InvalidArgumentException('Akun ini tidak diizinkan memeriksa file upload.');}
+    if(!in_array($GLOBALS['reportAccessUser']??'',['admin 1','admin 2','test 1','pharma'],true)&&!reportDepartmentUser($GLOBALS['reportAccessUser']??'')){http_response_code(403);throw new InvalidArgumentException('Akun ini tidak diizinkan memeriksa file upload.');}
     $section=$_POST['section']??'';$period=$_POST['period']??'';
     if(!is_string($section)||!is_string($period))throw new InvalidArgumentException('Bagian/periode tidak valid.');
     $section=uploadCanonicalSection($section);uploadValidateScope($section,$period);

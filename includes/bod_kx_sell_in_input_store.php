@@ -76,7 +76,7 @@ function bodKxInputAggregates(array $state,array $touches): array {
 }
 /** Save product detail and both canonical report sources atomically, without duplicate imports. */
 function saveBodKxCombinedInput(mysqli $conn,string $period,array $incoming): array {
-    if(reportIsPharma()){foreach(['sales','rod'] as $kind)reportPharmaRows($incoming[$kind]??[],'product',true);$incoming['_allowed_groups']=['gb1','gb4'];}
+    if(reportIsPharma()){foreach(['sales','rod'] as $kind)reportPharmaRows($incoming[$kind]??[],'product',true);$incoming['_allowed_groups']=reportGbGroups();}
 
     [$year]=bodKxInputPeriod($period);if($incoming['year']!==$year)throw new InvalidArgumentException('Tahun template berbeda dari periode upload.');ensureBodKxInputStore($conn);
     $conn->begin_transaction();

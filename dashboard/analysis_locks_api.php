@@ -16,7 +16,7 @@ try{
  $data=json_decode(file_get_contents('php://input'),true,512,JSON_THROW_ON_ERROR);
  $period=validateAnalysisPeriod($data['period']??null);
  $report=$data['report']??'';$tab=$data['tab']??'';$token=$data['token']??'';$name=$data['username']??'';$action=$data['action']??'';
- if(reportIsPharma())$name='pharma';
+ if(reportIsPharma())$name=reportRoleUser();
  if(!is_string($report)||$report===''||strlen($report)>200||!is_string($tab)||$tab===''||strlen($tab)>120||!is_string($token)||!preg_match('/^[a-zA-Z0-9_-]{16,64}$/',$token)||!is_string($name)||strlen($name)>150||!in_array($action,['status','acquire','renew','release'],true))throw new InvalidArgumentException('Permintaan kunci analisis tidak valid.');
  if(in_array($action,['acquire','renew'],true)&&trim($name)==='')throw new InvalidArgumentException('Login ulang sebelum mengedit analisis.');
  $conn=openReportConnection();$conn->query("SET time_zone = '+07:00'");ensureAnalysisLockTable($conn);$scope=analysisLockScope($report,$tab,$period);

@@ -79,7 +79,7 @@ function buildTargetRevenueInputTemplate(string $period, array $history=[]): Spr
 }
 /** Discover category boundaries and month columns from labels, never row offsets or cached subtotals. */
 function parseTargetRevenueInputTemplate(Spreadsheet $book, string $period): array {
-    if(reportIsPharma())foreach([2,3,5,6] as $gb)if($book->getSheetByName('GB '.$gb))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB 1 dan GB 4.');
+    if(reportIsPharma())foreach(array_diff(range(1,6),reportInputGbs()) as $gb)if($book->getSheetByName('GB '.$gb))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB akun ini.');
     if (!preg_match('/^(20\d{2})-(0[1-9]|1[0-2])$/D',$period,$match)) throw new InvalidArgumentException('Periode tidak valid.');
     $meta=$book->getSheetByName('_TEMPLATE');
     if (!$meta || $meta->getCell('A1')->getValue()!=='KONIMEX_TARGET_REVENUE_V1' || (int)$meta->getCell('A3')->getValue()!==(int)$match[1]) throw new InvalidArgumentException('Template atau tahun Target Revenue tidak sesuai periode upload.');

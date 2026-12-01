@@ -154,7 +154,7 @@ try {
     $lock=$conn->prepare('SELECT report_year FROM target_revenue_inputs WHERE report_year=? FOR UPDATE');
     $lock->bind_param('i',$year);$lock->execute();$lock->get_result()->fetch_assoc();$lock->close();
     $prefix = $year . ' | %';
-    $delete = $conn->prepare('DELETE FROM target_revenue WHERE product LIKE ?'.(reportIsPharma()?" AND (product LIKE '% | GB 1 | %' OR product LIKE '% | GB 4 | %')":''));
+    $delete = $conn->prepare('DELETE FROM target_revenue WHERE product LIKE ?'.(reportIsPharma()?" AND (".implode(' OR ',array_map(static fn($gb)=>"product LIKE '% | GB ".$gb." | %'",reportInputGbs())).")":''));
     if (!$delete) throw new RuntimeException('Gagal menyiapkan penggantian Target Revenue: ' . $conn->error);
     $delete->bind_param('s', $prefix);
     if (!$delete->execute()) throw new RuntimeException('Data Target Revenue lama gagal diganti: ' . $delete->error);
@@ -192,8 +192,8 @@ try {
     if(reportIsPharma()){
         $old=$conn->prepare('SELECT payload FROM target_revenue_inputs WHERE report_year=?');$old->bind_param('i',$year);$old->execute();$saved=$old->get_result()->fetch_assoc();$old->close();
         $previous=!empty($saved['payload'])?json_decode(gzdecode($saved['payload']),true,512,JSON_THROW_ON_ERROR):[];
-        $details=$templateInput['details']??[];foreach(array_keys($details) as $gb)if(!in_array((int)$gb,[1,4],true))throw new InvalidArgumentException('Rincian Target Revenue hanya untuk GB 1 dan GB 4.');
-        foreach([1,4] as $gb)unset($previous[$gb]);$templateInput['details']=$details+$previous;
+        $details=$templateInput['details']??[];foreach(array_keys($details) as $gb)if(!in_array((int)$gb,reportInputGbs(),true))throw new InvalidArgumentException('Rincian Target Revenue hanya untuk GB akun ini.');
+        foreach(reportInputGbs() as $gb)unset($previous[$gb]);$templateInput['details']=$details+$previous;
     }
     $detailPayload=$templateInput ? gzencode(json_encode($templateInput['details'],JSON_THROW_ON_ERROR),6) : null;
     $detail=$conn->prepare('UPDATE target_revenue_inputs SET payload=? WHERE report_year=?');

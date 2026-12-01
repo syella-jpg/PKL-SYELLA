@@ -1,8 +1,10 @@
 <?php
 // Metadata only. Never reads workbook contents.
 function uploadFileCatalog(): array {
-    return ['COST SAVING','IB','ETHICAL','MTM','MNJ','UNIT & Revenue','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BIAYA','TARGET REVENUE','DAFTAR','LAUNCH','SERVICE LEVEL','BOD KX Sell In','BOD MNJ','BOD JML SDM','BOD BI.Opr & BOD BI.SDM','RATIO UPB','UPB BJ kx','UPB non BJ','UPB DISTR','DATA PARETO UPB','complaint - Accident','BRANCH AVAILABILITY','DOI','NEAR ED','TOP 10 NEAR ED','Revenue Konimex Selling Out'];
+    $base=['COST SAVING','IB','ETHICAL','MTM','MNJ','UNIT & Revenue','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BIAYA','TARGET REVENUE','DAFTAR','LAUNCH','SERVICE LEVEL','BOD KX Sell In','BOD MNJ','BOD JML SDM','BOD BI.Opr & BOD BI.SDM','RATIO UPB','UPB BJ kx','UPB non BJ','UPB DISTR','DATA PARETO UPB','complaint - Accident','BRANCH AVAILABILITY','DOI','NEAR ED','TOP 10 NEAR ED','Revenue Konimex Selling Out'];
+    foreach(range(1,6) as $gb)foreach(['UNIT & Revenue','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In'] as $section)$base[]=$section.' · GB '.$gb;return $base;
 }
+function uploadRoleLockSection(string $section): string {return preg_match('/^gb ([1-6])$/D',reportRoleUser(),$m)?$section.' · GB '.$m[1]:$section;}
 function uploadCanonicalSection(string $section): string {
     if(preg_match('/^(NEAR ED|TOP 10 NEAR ED) TW [1-4]$/D',$section,$m))return $m[1];
     return $section==='REVENUE VERSI EDP MNJ'?'UNIT & Revenue':$section;
@@ -40,9 +42,19 @@ function uploadEndpointScope(string $endpoint,array $data): ?array {
     uploadValidateScope($section,(string)$period);return [$section,(string)$period];
 }
 function uploadIsAnnual(string $section): bool {
+    $section=preg_replace('/ · GB [1-6]$/D','',$section);
     return in_array($section,['TARGET UNIT SELL OUT','TARGET REVENUE','REVENUE VERSI EDP MNJ Target'],true);
 }
 function uploadMetadataPredicate(string $section,string $table,array $columns,string $period): ?array {
+    if(preg_match('/^(.*) · GB ([1-6])$/D',$section,$scope)){
+        $base=uploadMetadataPredicate($scope[1],$table,$columns,$period);if(!$base)return null;$gb=(int)$scope[2];
+        if(in_array('gb',$columns,true))return [$base[0]." AND gb IN ('".$gb."','GB ".$gb."')",$base[1],$base[2]];
+        if(in_array('product',$columns,true)){
+            if($scope[1]==='TARGET REVENUE')return [$base[0].' AND product LIKE ?',$base[1].'s',array_merge($base[2],['% | GB '.$gb.' | %'])];
+            $products=$scope[1]==='REVENUE VERSI EDP MNJ Target'?['EXIST GB '.$gb,'NP GB '.$gb]:['gb'.$gb];
+            return [$base[0].' AND product IN ('.implode(',',array_fill(0,count($products),'?')).')',$base[1].str_repeat('s',count($products)),array_merge($base[2],$products)];
+        }return null;
+    }
     $year=substr($period,0,4);
     if($section==='ETHICAL'&&in_array('source_period',$columns,true))return ['source_period=?','s',[$period]];
     if(uploadIsAnnual($section)){
@@ -59,7 +71,7 @@ function uploadLegacyMetadata($db,string $section,string $period): ?array {
         $saved=$q->get_result()->fetch_assoc();$q->close();if($saved)return $saved;
     }
     $tables=['COST SAVING'=>['cost saving'],'IB'=>['revenue_ibfm'],'ETHICAL'=>['template ethical','ethical HNA dan UNIT','ETHICAL'],'TARGET UNIT SELL OUT'=>['target unit sell out'],'TARGET REVENUE'=>['target_revenue'],'REVENUE VERSI EDP MNJ Target'=>['revenue_edp_mnj_target'],'MTM'=>['mtm_monthly_values'],'MNJ'=>['mnj_input_files'],'UNIT & Revenue'=>['UNIT','revenue_edp_mnj'],'BIAYA'=>['biaya_uploads'],'DAFTAR'=>['daftar'],'BRANCH AVAILABILITY'=>['branch availability'],'complaint - Accident'=>['complaint'],'DOI'=>['DOI'],'NEAR ED'=>['near ED'],'LAUNCH'=>['launch_input'],'SERVICE LEVEL'=>['service_level_input'],'BOD KX Sell In'=>['bod_kx_sell_in_monthly'],'BOD MNJ'=>['BOD MNJ','bod_mnj_files'],'BOD JML SDM'=>['bod_jml_sdm_input'],'BOD BI.Opr & BOD BI.SDM'=>['bod bi opr sdm'],'UPB BJ kx'=>['upb bj kx','upb_bj_input_files'],'UPB non BJ'=>['upb non bj'],'UPB DISTR'=>['upb distr'],'DATA PARETO UPB'=>['data pareto upb']];
-    foreach($tables[$section]??[] as $table){
+    foreach($tables[preg_replace('/ · GB [1-6]$/D','',$section)]??[] as $table){
         $q=uploadLockQuery($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$columnRows=$q->get_result()->fetch_all(MYSQLI_ASSOC);$columns=[];foreach($columnRows as $columnRow){$value=array_values($columnRow)[0]??'';$columns[]=strtolower((string)$value);}$q->close();
         $predicate=uploadMetadataPredicate($section,$table,$columns,$period);if(!$predicate)continue;
         $date=in_array('uploaded_at',$columns,true)?'uploaded_at':(in_array('updated_at',$columns,true)?'updated_at':null);
@@ -162,21 +174,24 @@ function guardReportFileUpload(string $endpoint): void {
         $data=array_merge($_GET,is_array($json)?$json:[],$_POST);
         $scope=uploadEndpointScope($endpoint,$data);if(!$scope)return;
         require_once __DIR__.'/database.php';$db=openReportConnection();uploadLockSchema($db);
-        $user=uploadSessionUser($db,(string)($data['upload_token']??''));
-        if(!in_array($user,['admin 1','admin 2','test 1','pharma'],true))throw new RuntimeException('Akun ini tidak diizinkan mengunggah file.',403);
+        $auth=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/D',$auth,$m)?$m[1]:(string)($data['upload_token']??'');
+        $user=uploadSessionUser($db,$token);
+        if($user!==reportRoleUser())throw new RuntimeException('Sesi upload berbeda dari sesi laporan.',403);
+        if(!in_array($user,['admin 1','admin 2','test 1','pharma'],true)&&!reportDepartmentUser($user))throw new RuntimeException('Akun ini tidak diizinkan mengunggah file.',403);
         [$section,$period]=$scope;
         if(in_array($section,['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true)&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Sheet target terkunci di luar periode Januari. Hubungi pihak CSPPM untuk melakukan koreksi.');
-        if($user==='pharma'&&!in_array($section,reportPharmaUploads(),true))throw new RuntimeException('Upload akun pharma hanya untuk data GB 1 dan GB 4.',403);
+        if(reportRestricted()&&!in_array($section,reportRoleUploads(),true))throw new RuntimeException('Bagian upload tidak diizinkan untuk akun ini.',403);
         $filename=basename(str_replace('\\','/',(string)($_FILES['file']['name']??$data['upload_filename']??$data['source']??'Upload '.$section)));
         $filename=mb_substr($filename,0,255);
-        uploadSeedLegacy($db,$section,$period);
-        uploadLockReserve($db,$section,$period);
+        $lockSection=uploadRoleLockSection($section);
+        uploadSeedLegacy($db,$lockSection,$period);
+        uploadLockReserve($db,$lockSection,$period);
         $GLOBALS['reportUploadAuthorizedScope']=[$section,$period];
         // Endpoints commit their data before returning success. Hold the metadata row
         // lock until then so a second request cannot replace the same section/period.
-        ob_start(static function(string $body)use($db,$section,$period,$user,$filename):string{
+        ob_start(static function(string $body)use($db,$lockSection,$period,$user,$filename):string{
             $result=json_decode($body,true);$success=http_response_code()<400&&is_array($result)&&($result['success']??false)===true;
-            try{uploadLockFinish($db,$section,$period,$user,$filename,$success);}
+            try{uploadLockFinish($db,$lockSection,$period,$user,$filename,$success);}
             catch(Throwable $error){$db->rollback();error_log('Upload lock finalization failed');http_response_code(500);$body=json_encode(['success'=>false,'message'=>'Status kunci upload gagal disimpan. Hubungi admin 2 sebelum mencoba ulang.']);}
             finally{$db->close();}return $body;
         });

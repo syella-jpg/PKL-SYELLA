@@ -122,7 +122,7 @@
   }
   @media (max-width: 390px) { .grid { grid-template-columns: 1fr; } }
 </style>
-<script src="../dashboard/portal-access.js?v=pharma-20261125"></script>
+<script src="../dashboard/portal-access.js?v=gb-direct-20261201"></script>
 </head>
 <body>
 
@@ -204,6 +204,7 @@
     'DOI FG': '../dashboard/DOI%20FG.html',
     'Branch Availability DOI Total': '../dashboard/Branch%20Availability.html',
     'Cost Saving': '../dashboard/Cost%20Saving.html',
+    'Ringkasan Bagian': '../dashboard/Department.html',
     'Sales MNJ': '../dashboard/Sales%20MNJ.html',
     'UPB Konimex (RP)': '../dashboard/UPB%20Konimex.html',
     'UPB MNJ (RP)': '../dashboard/UPB%20MNJ.html',
@@ -213,7 +214,7 @@
     'RATIO SELL OUT VS SELL IN (RUPIAH)': '../dashboard/Ratio%20Sell%20Out%20Sell%20In%20(Rupiah).html',
     'RATIO SELL OUT VS SELL IN (UNIT)': '../dashboard/Ratio%20Sell%20Out%20Sell%20In%20(Unit).html',
   };
-  reports.filter(([,judul])=>!window.PortalAccess.pharma()||window.PortalAccess.reports([judul]).length).forEach(([kategori, judul]) => {
+  (window.PortalAccess.restricted()&&['ethical','ib'].includes(window.PortalAccess.username())?[[window.PortalAccess.username().toUpperCase(),'Ringkasan Bagian']]:reports).filter(([,judul])=>window.PortalAccess.reports([judul]).length).forEach(([kategori, judul]) => {
     const a = document.createElement('a');
     a.className = 'card';
     a.href = reportPages[judul] || '#'; // ganti dengan link laporan masing-masing

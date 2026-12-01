@@ -119,7 +119,7 @@
   .note-edit { display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 7px; color: #6450bd; }
   .note-edit:hover { background: #f0edff; }
 </style>
-<script src="portal-access.js?v=pharma-20261125"></script>
+<script src="portal-access.js?v=gb-direct-20261201"></script>
 </head>
 <body>
 
@@ -201,7 +201,7 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="ods-formula-references.js?v=ratio-upb-20261130"></script>
 <script src="ratio-upb-report.js?v=20261130"></script>
-<script src="report-templates.js?v=ethical-promotion-report-20261201"></script>
+<script src="report-templates.js?v=department-20261201"></script>
 <script src="shared-report-download.js?v=reuse-builder-20261113"></script>
 <script src="ratio-biaya-chart.js?v=full-axis-20261102"></script>
 <script src="analysis-store.js?v=period-20261124"></script>
@@ -209,10 +209,10 @@
 <script src="analysis-lock.js?v=period-20261124"></script>
 <link rel="stylesheet" href="revenue-so-detail.css?v=charts-only-20261201">
 <script src="chart-hover.js?v=detail-ready-20261201"></script>
-<script src="revenue-so-detail.js?v=hover-ready-20261201"></script>
-<script src="division-detail.js?v=mtm-percent-detail-20261201"></script>
-<link rel="stylesheet" href="chart-data-status.css?v=compact-20261201">
-<script src="chart-data-status.js?v=doi-previous-period-20261201"></script>
+<script src="revenue-so-detail.js?v=gb-direct-20261201"></script>
+<script src="division-detail.js?v=gb-direct-20261201"></script>
+<link rel="stylesheet" href="chart-data-status.css?v=20261201pill">
+<script src="chart-data-status.js?v=gb-direct-20261201"></script>
 <script>
   /* ================= PENGATURAN ================= */
   const REPORTS = [
@@ -355,6 +355,7 @@
 
   /* ---------- Chart ---------- */
   function renderChart() {
+    if(window.PortalAccess.gbLabel?.()){window.DivisionDetail.renderPrimary({key:'biaya',period:st.period,chart:$('chart'),context:()=>({period:st.period})});return;}
     const c = cur && cur.chart;
     const ok = c && Array.isArray(c.labels) && c.labels.length && Array.isArray(c.series) && c.series.length;
     $("chart").innerHTML = ok ? window.ratioBiayaChartSvg(c)

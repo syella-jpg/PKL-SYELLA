@@ -53,7 +53,7 @@ function buildUnitSellOutProductTemplate(string $period,int $gbCapacity=1000,int
 }
 /** Normalize editable product rows only; ignore displayed subtotal caches. */
 function parseUnitSellOutCategoryTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,int $year): array {
-    if(reportIsPharma())foreach([2,3,5,6] as $gb)if($book->getSheetByName('GB '.$gb))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB 1 dan GB 4.');
+    if(reportIsPharma())foreach(array_diff(range(1,6),reportInputGbs()) as $gb)if($book->getSheetByName('GB '.$gb))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB akun ini.');
     if((int)$book->getSheetByName('_TEMPLATE')->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template berbeda dari periode upload.');
     $normalized=new \PhpOffice\PhpSpreadsheet\Spreadsheet();$s=$normalized->getActiveSheet();$s->setTitle('GB 1-6');foreach(unitSellOutProductHeaders() as $c=>$label)$s->setCellValue([$c+1,5],$label);$next=6;
     foreach(reportInputGbs() as $gb){$sheet=$book->getSheetByName('GB '.$gb);if(!$sheet)throw new InvalidArgumentException('Sheet GB '.$gb.' tidak ditemukan.');

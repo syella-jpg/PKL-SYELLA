@@ -123,7 +123,7 @@
   #protectionWarning { position:fixed; inset:0; margin:auto; max-height:calc(100dvh - 40px); overflow:auto; }
   #protectionWarning::backdrop { background:rgba(15,23,42,.45); }
 </style>
-<script src="../dashboard/portal-access.js?v=pharma-20261125"></script>
+<script src="../dashboard/portal-access.js?v=gb-direct-20261201"></script>
 </head>
 <body>
 
@@ -292,7 +292,7 @@
     : (location.hostname.endsWith(".vercel.app") ? "../dashboard/revenue_edp_mnj_target_api" : "../dashboard/revenue_edp_mnj_target_api.php");
 
   // Nama pengguna di header (opsional)
-  const USER_NAME = "Administrator";
+  const USER_NAME = window.PortalAccess.restricted()?window.PortalAccess.username().toUpperCase():"Administrator";
   /* ===================================================================== */
 
   const $ = (id) => document.getElementById(id);

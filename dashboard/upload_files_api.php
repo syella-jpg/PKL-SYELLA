@@ -10,8 +10,8 @@ try{
  $data=$method==='POST'?json_decode(file_get_contents('php://input'),true):$_GET;if(!is_array($data))throw new InvalidArgumentException('Permintaan tidak valid.');
  $db=openReportConnection();uploadLockSchema($db);
  if($method==='POST'&&($data['action']??'')==='login'){
-  $user=$data['username']??'';$password=$data['password']??'';
-  if(!is_string($user)||!in_array($user,['admin 1','admin 2','test 1','direksi','pharma'],true)||!is_string($password)||!hash_equals($user,$password))throw new RuntimeException('Username atau password salah.',401);
+  $user=strtolower(trim((string)($data['username']??'')));$password=$data['password']??'';
+  if(!reportLoginValid($user,$password))throw new RuntimeException('Username atau password salah.',401);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $q=uploadLockQuery($db,'INSERT INTO report_upload_sessions(token_hash,username,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 1 DAY))','ss',[$hash,$user]);$q->close();
   setcookie('konimex_report_session',$token,['expires'=>time()+86400,'path'=>'/','httponly'=>true,'secure'=>(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'),'samesite'=>'Lax']);

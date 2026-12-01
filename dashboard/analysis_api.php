@@ -75,7 +75,7 @@ try {
         $originalDate=isset($data['originalDate'])&&is_string($data['originalDate'])?substr($data['originalDate'],0,150):null;
         $name=is_array($user)&&is_string($user['username']??null)?substr($user['username'],0,150):null;
         $role=is_array($user)&&is_string($user['role']??null)?substr($user['role'],0,80):null;
-        if(reportIsPharma()){$name='pharma';$role='Pharma';}
+        if(reportIsPharma()){$name=reportRoleUser();$role=strtoupper(reportRoleUser());}
         if($action==='create') {
             $q=$conn->prepare('INSERT INTO report_analysis (id,report_name,tab_name,analysis_text,analysis_html,created_by,created_role,original_created_label,report_period) VALUES (?,?,?,?,?,?,?,?,?)');$q->bind_param('sssssssss',$id,$report,$tab,$text,$html,$name,$role,$originalDate,$period);
         } else {

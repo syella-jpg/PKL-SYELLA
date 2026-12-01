@@ -13,7 +13,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     $year=(int)substr($period,0,4);$first=$year.'-01';
     if(reportIsPharma()&&!in_array($section,reportPharmaUploads(),true))throw new InvalidArgumentException('Bagian ini tidak tersedia untuk akun pharma.');
     if(in_array($section,['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true)&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Sheet target terkunci di luar periode Januari. Hubungi pihak CSPPM untuk melakukan koreksi.');
-    $locks=uploadPrecheckRows($db,'SELECT locked FROM report_upload_files WHERE section=? AND report_period=?','ss',[uploadCanonicalSection($section),$period]);
+    $locks=uploadPrecheckRows($db,'SELECT locked FROM report_upload_files WHERE section=? AND report_period=?','ss',[uploadRoleLockSection(uploadCanonicalSection($section)),$period]);
     if(!empty($locks[0]['locked']))throw new InvalidArgumentException('UPLOAD DITOLAK! Periode '.$period.' sudah terkunci. Hubungi pihak CSPPM untuk membuka periode tersebut.');
     if($section==='COST SAVING'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/cost_saving_input.php';readCostSaving(file_get_contents($path),$period);return;}
     if($section==='BRANCH AVAILABILITY'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/branch_availability.php';readBranchAvailability(file_get_contents($path),$period);return;}
@@ -33,7 +33,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
         if($section==='BIAYA'){
             require_once __DIR__.'/biaya_workbook.php';$rows=parseBiayaProducts($book,$year);
             if(reportIsPharma())$rows=reportPharmaRows($rows,'gb',true);
-            $old=uploadPrecheckRows($db,'SELECT * FROM biaya WHERE report_year=?'.(reportIsPharma()?' AND gb IN (1,4)':''),'i',[$year]);
+            $old=uploadPrecheckRows($db,'SELECT * FROM biaya WHERE report_year=?'.(reportIsPharma()?reportGbSql():''),'i',[$year]);
             assertRawTargetPeriod($period,biayaTargetPeriodValues($old,true),biayaTargetPeriodValues($rows));assertRawActualPeriod($period,biayaActualPeriodValues($old,true),biayaActualPeriodValues($rows));return;
         }
         if($section==='ETHICAL'){
@@ -52,7 +52,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
             $saved=uploadPrecheckRows($db,'SELECT payload FROM `BOD KX SELL IN TEMPLATE` WHERE report_year=?','i',[$year]);$old=decodeBodKxInputState($saved[0]??null,$year);
             if(isBodKxInputTemplate($book)){$incoming=parseBodKxInputTemplate($book,$period,true);$incoming['_rod_template']=true;}
             else{foreach($book->getAllSheets() as $s)if(isBodKxRodSheet($s)){if(substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Target ROD terkunci di luar Januari. Hubungi pihak CSPPM.');return;}$incoming=bodKxMonthlyInput(parseBodKxSellInMonthly($book->getActiveSheet(),$period),$period);}
-            if(reportIsPharma()){foreach(['sales','rod'] as $kind)reportPharmaRows($incoming[$kind]??[],'product',true);$incoming['_allowed_groups']=['gb1','gb4'];}
+            if(reportIsPharma()){foreach(['sales','rod'] as $kind)reportPharmaRows($incoming[$kind]??[],'product',true);$incoming['_allowed_groups']=reportGbGroups();}
             $merged=mergeBodKxInputState($old,$incoming)['state'];assertRawTargetPeriod($period,bodKxTargetPeriodValues($old),bodKxTargetPeriodValues($merged));assertRawActualPeriod($period,bodKxActualPeriodValues($old),bodKxActualPeriodValues($merged));return;
         }
         if($section==='MTM'){

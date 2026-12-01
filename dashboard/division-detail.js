@@ -56,7 +56,21 @@
   }
   return svg+'</svg>';
  }
+ const primaryBooks=new Map(),primaryTokens=new WeakMap();let primaryRevision='';
+ async function renderPrimary({key,period,chart,context}){
+  const label=g.PortalAccess?.gbLabel?.();if(!label)return false;
+  let revision='';try{revision=localStorage.getItem('konimex_report_revision')||'';}catch{}if(revision!==primaryRevision){primaryBooks.clear();primaryRevision=revision;}
+  const request=(primaryTokens.get(chart)||0)+1;primaryTokens.set(chart,request);
+  chart.innerHTML='<div class="empty">Memuat grafik '+esc(label)+'…</div>';
+  try{
+   if(!primaryBooks.has(period)){if(primaryBooks.size>=2)primaryBooks.delete(primaryBooks.keys().next().value);primaryBooks.set(period,g.loadCorporateReportBuffer(period).then(bytes=>g.XLSX.read(bytes,{type:'array'})).catch(error=>{primaryBooks.delete(period);throw error;}));}
+   const book=await primaryBooks.get(period);if(primaryTokens.get(chart)!==request||(context&&context().period!==period))return true;
+   chart.innerHTML='<h3>'+esc(label)+'</h3>'+plot(book.Sheets.LAPORAN,key,label,period);g.ChartHover?.attach(chart);
+  }catch(error){if(primaryTokens.get(chart)===request&&(!context||context().period===period))chart.innerHTML='<div class="empty">'+esc(error.message||'Grafik GB belum tersedia.')+'</div>';}
+  return true;
+ }
  function setup({key,context,title}){
+  if(g.PortalAccess?.gbLabel?.())return {sync(){}};
   const chart=document.getElementById('chart'),actions=document.querySelector('.chart-actions')||document.querySelector('.chart-tools');if(!chart||!actions||!g.RevenueSoDetail)return {sync(){}};
   const button=document.createElement('button');button.type='button';button.className='chart-download';button.hidden=true;button.textContent='Lihat Detail';actions.prepend(button);
   const container=document.createElement('section');container.id='divisionDetail';container.hidden=true;container.setAttribute('aria-label','Detail per GB');chart.after(container);
@@ -65,5 +79,5 @@
    if(!books.has(period)){if(books.size>=2)books.delete(books.keys().next().value);books.set(period,g.loadCorporateReportBuffer(period).then(bytes=>g.XLSX.read(bytes,{type:'array'})).catch(e=>{books.delete(period);throw e;}));}return books.get(period);
   },chartSvg:(sheet,label,period)=>plot(sheet,key,label,period)});
  }
- g.DivisionDetail={setup,read,plot,groupsFor:tab=>[...(groups[norm(tab)]||[])],configs};
+ g.DivisionDetail={setup,read,plot,renderPrimary,groupsFor:tab=>[...(groups[norm(tab)]||[])],configs};
 })(window);

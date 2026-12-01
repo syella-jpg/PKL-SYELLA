@@ -27,7 +27,7 @@ try{
  }
  $conn=openReportConnection();ensureUnitSellOutTargets($conn);
  if($method==='POST'){
-  if(reportIsPharma()){foreach($records as $r)if(!in_array(reportGb($r['product']),[1,4],true)&&$r['units']!==null)throw new InvalidArgumentException('Target pharma hanya GB 1 dan GB 4.');$records=reportPharmaRows($records,'product');if(isset($inputData['inputs']))$inputData['inputs']=array_intersect_key($inputData['inputs'],array_flip(['gb1','gb4']));}
+  if(reportIsPharma()){foreach($records as $r)if(!in_array(reportGb($r['product']),reportInputGbs(),true)&&$r['units']!==null)throw new InvalidArgumentException('Target pharma hanya GB 1 dan GB 4.');$records=reportPharmaRows($records,'product');if(isset($inputData['inputs']))$inputData['inputs']=array_intersect_key($inputData['inputs'],array_flip(reportGbGroups()));}
   $products=array_values(array_unique(array_column($records,'product')));
   ensureUnitSellOutInputStore($conn);
   $conn->begin_transaction();

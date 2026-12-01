@@ -15,12 +15,13 @@
   }finally{URL.revokeObjectURL(url);}
  }
  function setup({button,container,context,loadWorkbook,chartSvg,title="Revenue Konimex Selling Out (RP)",groupFor=tab=>groups[tab]}){
+  if(g.PortalAccess?.gbLabel?.()){button.hidden=true;container.hidden=true;return {sync(){button.hidden=true;container.hidden=true;}};}
   container.className='revenue-so-detail';container.hidden=true;
   button.setAttribute('aria-controls',container.id);button.setAttribute('aria-expanded','false');
   let generation=0,opened=null;
   function collapse(){++generation;opened=null;container.hidden=true;button.textContent='Lihat Detail';button.setAttribute('aria-expanded','false');container.replaceChildren();}
   async function load(){
-   const {tab,period}=context(),labels=groupFor(tab);if(!labels){collapse();return;}
+   const {tab,period}=context(),labels=groupFor(tab)?.filter(label=>!g.PortalAccess?.pharma()||g.PortalAccess.gbs().includes(Number(label.replace('GB ',''))));if(!labels){collapse();return;}
    const request=++generation;opened=tab+'|'+period;container.hidden=false;button.textContent='Sembunyikan Detail';button.setAttribute('aria-expanded','true');
    container.innerHTML='<header><h2>Detail '+esc(tab)+'</h2><p>'+esc(title)+' · '+esc(period)+'</p></header><div data-content aria-live="polite">Memuat detail…</div>';
    const content=container.querySelector('[data-content]');

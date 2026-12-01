@@ -60,16 +60,28 @@ function chartStatusRows($db,string $sql,string $types,array $values): array {
  try{$q=$db->prepare($sql);$q->bind_param($types,...$values);$q->execute();try{return $q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}}
  catch(mysqli_sql_exception $e){if((int)$e->getCode()===1146)return [];throw $e;}
 }
+/** Only identifiers and periods are inspected, never numeric cells or workbook payloads. */
+function chartStatusGb(): ?int {return function_exists('reportRoleUser')&&preg_match('/^gb ([1-6])$/D',reportRoleUser(),$m)?(int)$m[1]:null;}
+function chartStatusGbPredicate(string $table,array $names,array $spec): ?string {
+ $gb=chartStatusGb();if($gb===null)return '';
+ if($table==='report_upload_files')return " AND section='BIAYA · GB ".$gb."' AND has_upload=1";
+ if(in_array('gb',$names,true))return " AND gb IN ('".$gb."','GB ".$gb."')";
+ if($table==='target_revenue'&&in_array('product',$names,true))return " AND product LIKE '% | GB ".$gb." | %'";
+ if(in_array('product',$names,true))return " AND LOWER(TRIM(product)) IN ('gb".$gb."','gb ".$gb."','exist gb ".$gb."','np gb ".$gb."')";
+ return null;
+}
 function chartStatusAvailable($db,array $spec,string $year): array {
  $periods=[];$annual=false;
+ if(chartStatusGb()!==null){if(($spec['label']??'')==='UNIT & Revenue')$spec['tables']=['UNIT','revenue_edp_mnj'];if(($spec['label']??'')==='BIAYA')$spec['tables']=['report_upload_files','biaya'];}
  foreach($spec['tables'] as $table){
   $columns=chartStatusRows($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$names=array_map(static fn($r)=>strtolower((string)(array_values($r)[0]??'')),$columns);
+  $scope=chartStatusGbPredicate($table,$names,$spec);if($scope===null){continue;}
   $column=in_array('source_period',$names,true)?'source_period':(in_array('report_period',$names,true)?'report_period':null);
-  if($column){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$column.'` AS source_period FROM `'.$table.'` WHERE `'.$column.'` BETWEEN ? AND ?','ss',[!empty($spec['cross_year'])?'2000-01':$year.'-01',$year.'-12']);foreach($rows as $r)if(preg_match(!empty($spec['cross_year'])?'/^20\d{2}-(0[1-9]|1[0-2])$/D':'/^'.$year.'-(0[1-9]|1[0-2])$/D',(string)$r['source_period']))$periods[]=$r['source_period'];}
+  if($column){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$column.'` AS source_period FROM `'.$table.'` WHERE `'.$column.'` BETWEEN ? AND ?'.$scope,'ss',[!empty($spec['cross_year'])?'2000-01':$year.'-01',$year.'-12']);foreach($rows as $r)if(preg_match(!empty($spec['cross_year'])?'/^20\d{2}-(0[1-9]|1[0-2])$/D':'/^'.$year.'-(0[1-9]|1[0-2])$/D',(string)$r['source_period']))$periods[]=$r['source_period'];}
   else{
    $yearColumn=in_array('report_year',$names,true)?'report_year':(in_array('periode_tahun',$names,true)?'periode_tahun':null);
-   if($yearColumn){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$yearColumn.'` AS source_year FROM `'.$table.'` WHERE `'.$yearColumn.'`=?','s',[$year]);$annual=$annual||!empty($rows);}
-   elseif($table==='target_revenue'&&in_array('product',$names,true)){$rows=chartStatusRows($db,'SELECT 1 AS available FROM `target_revenue` WHERE product LIKE ? LIMIT 1','s',[$year.' | %']);$annual=$annual||!empty($rows);}
+   if($yearColumn){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$yearColumn.'` AS source_year FROM `'.$table.'` WHERE `'.$yearColumn.'`=?'.$scope,'s',[$year]);$annual=$annual||!empty($rows);}
+   elseif($table==='target_revenue'&&in_array('product',$names,true)){$rows=chartStatusRows($db,'SELECT 1 AS available FROM `target_revenue` WHERE product LIKE ?'.$scope.' LIMIT 1','s',[$year.' | %']);$annual=$annual||!empty($rows);}
   }
  }
  return ['periods'=>array_values(array_unique($periods)),'year_only'=>$annual];

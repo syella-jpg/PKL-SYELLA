@@ -225,7 +225,7 @@ function saveUnitRevenueTemplateSnapshot($conn,string $period,?array $records): 
         $read=$conn->prepare('SELECT payload FROM unit_revenue_input_snapshots WHERE report_period=? FOR UPDATE');$read->bind_param('s',$period);$read->execute();$saved=$read->get_result()->fetch_assoc();$read->close();
         if(!$saved)return; // Keep legacy DB reconstruction authoritative when no snapshot exists.
         $previous=json_decode(gzdecode($saved['payload']),true,512,JSON_THROW_ON_ERROR);
-        $records=array_merge(array_values(array_filter($previous,static fn($row)=>!in_array(reportGb($row['gb']??''),[1,4],true))),$records);
+        $records=array_merge(array_values(array_filter($previous,static fn($row)=>!in_array(reportGb($row['gb']??''),reportInputGbs(),true))),$records);
     }
     if($records===null){$q=$conn->prepare('DELETE FROM unit_revenue_input_snapshots WHERE report_period=?');$q->bind_param('s',$period);}
     else{$payload=gzencode(json_encode($records,JSON_THROW_ON_ERROR),6);$q=$conn->prepare('INSERT INTO unit_revenue_input_snapshots (report_period,payload) VALUES (?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),updated_at=CURRENT_TIMESTAMP');$q->bind_param('ss',$period,$payload);}

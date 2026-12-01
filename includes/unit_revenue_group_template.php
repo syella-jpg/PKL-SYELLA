@@ -5,7 +5,7 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 /** Group tables retain the same columns and units as the original compact template. */
 function unitRevenueGroupBlocks(int $capacity=7,array $slots=[]): array {
-    $groups=reportIsPharma()?['1','4']:['1','2','3','4','5','6','ET'];$base=max(1,intdiv(max(7,$capacity),7));$extra=max(7,$capacity)%7;$title=5;$blocks=[];
+    $groups=reportIsPharma()?array_map('strval',reportInputGbs()):['1','2','3','4','5','6','ET'];$base=max(1,intdiv(max(7,$capacity),7));$extra=max(7,$capacity)%7;$title=5;$blocks=[];
     foreach($groups as $i=>$gb){$count=max($base+($i<$extra?1:0),(int)($slots[$gb]??0));$summary=$title+2+$count;$blocks[$gb]=['title'=>$title,'header'=>$title+1,'first'=>$title+2,'last'=>$summary-1,'total'=>$summary+($gb==='ET'?0:2)];if($gb!=='ET'){$blocks[$gb]['existing']=$summary;$blocks[$gb]['new']=$summary+1;}$title=$blocks[$gb]['total']+3;}return $blocks;
 }
 function buildUnitRevenueInputTemplate(string $period,?int $capacity=null,array $slots=[]): Spreadsheet {
@@ -60,9 +60,9 @@ function locateUnitRevenueGroupTables(Worksheet $s): array {
             }
         }
     }
-    if(reportIsPharma()&&array_diff(array_keys($titles),['1','4']))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB 1 dan GB 4.');
+    if(reportIsPharma()&&array_diff(array_keys($titles),array_map('strval',reportInputGbs())))throw new InvalidArgumentException('Template pharma hanya boleh memuat GB akun ini.');
     $out=[];
-    foreach(reportIsPharma()?['1','4']:['1','2','3','4','5','6','ET'] as $gb){
+    foreach(reportIsPharma()?array_map('strval',reportInputGbs()):['1','2','3','4','5','6','ET'] as $gb){
         $title=$titles[$gb]??null;
         if($title===null)throw new InvalidArgumentException('Judul '.($gb==='ET'?'ETHICAL':'GB '.$gb).' tidak ditemukan pada '.$s->getTitle().'.');
         $end=$s->getHighestRow()+1;foreach($titles as $row)if($row>$title)$end=min($end,$row);
