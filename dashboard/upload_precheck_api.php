@@ -15,8 +15,9 @@ try{
     if(!$file||($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new InvalidArgumentException('File belum diterima untuk pemeriksaan awal.');
     if(!is_uploaded_file($file['tmp_name'])||filesize($file['tmp_name'])>50*1024*1024||!in_array(strtolower(pathinfo($file['name'],PATHINFO_EXTENSION)),['xlsx','ods'],true))throw new InvalidArgumentException('Gunakan file ODS/XLSX maksimal 50 MB.');
     $db=openReportConnection();
-    // Defense in depth: this request may neither reserve upload locks nor save report rows.
-    $db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
+    // TiDB rejects READ ONLY; precheck queries remain SELECT-only and finally rolls back.
+    // Keep database-enforced read-only transactions for local MySQL/MariaDB.
+    $db->begin_transaction(stripos($db->server_info,'TiDB')!==false?0:MYSQLI_TRANS_START_READ_ONLY);
     uploadPrecheckInput($db,$section,$period,$file['tmp_name']);
     echo json_encode(['success'=>true,'checked'=>true,'message'=>'Pemeriksaan awal selesai. Belum ada data laporan yang disimpan.']);
 }catch(InvalidArgumentException $e){if(http_response_code()<400)http_response_code(400);echo json_encode(['success'=>false,'rejected'=>str_starts_with($e->getMessage(),'UPLOAD DITOLAK!'),'message'=>$e->getMessage()]);}
