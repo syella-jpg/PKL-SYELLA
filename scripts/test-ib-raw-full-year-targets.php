@@ -1,0 +1,8 @@
+<?php
+require __DIR__.'/../vendor/autoload.php';require __DIR__.'/../includes/report_input_templates.php';require __DIR__.'/../includes/ib_template_history.php';
+$period='2026-08';$book=buildReportInputTemplate('IB',$period);$rows=[];$raw=[];
+foreach(range(1,12) as $m){$r=['report_period'=>'2026-10','month_number'=>$m];foreach(['target_ib_fm','target_ib_fd','target_new_ib_fm','target_new_ib_fd','target_mcm']as $field)$r[$field]=10;foreach(['actual_ib_fm','actual_ib_fd','actual_new_ib_fm','actual_new_ib_fd','actual_mcm']as $field)$r[$field]=5;$rows[]=$r;
+ foreach([['revenue_exist_cum','IB_FM'],['revenue_exist_cum','IB_FD'],['revenue_new_cum','IB_FM'],['revenue_new_cum','IB_FD'],['mcm_cum','GROUP']]as [$metric,$unit])foreach(['TARGET','ACTUAL']as $type)$raw[]=['report_period'=>'2026-10','month_number'=>$m,'metric_code'=>$metric,'business_unit'=>$unit,'value_type'=>$type,'amount'=>$m*10];}
+fillIbTemplateHistory($book,$period,$rows,$raw);
+foreach(['IB FARMA'=>[6,9],'IB FOOD'=>[6,9],'GM IB'=>[6]]as $name=>$targets){$s=getIbInputSheet($book,$name);foreach($targets as $r)foreach(range(1,12)as $m){$v=$s->getCell([$m+4,$r])->getValue();if($v!=$m*10)throw new RuntimeException('Missing target '.$name.' month '.$m);}if($s->getCell('Q7')->getValue()!==null)throw new RuntimeException('Future actual leaked');}
+$selected=ibEditableCumulativeValues($raw,$period);if(isset($selected['mcm_cum']['GROUP']['ACTUAL']))throw new RuntimeException('Later actual selected');echo "PASS IB FARMA/FOOD/GM IB raw targets January–December from annual cumulative plan; future actuals excluded. Synthetic workbook only.\n";

@@ -27,7 +27,7 @@ function loadIbPeriodHistory(mysqli $conn,string $period,bool $annualTargets=fal
         $history=$historyQuery->get_result()->fetch_all(MYSQLI_ASSOC);$historyQuery->close();
         $records=mergeIbMonthlyHistory($records,$history,$period);
         try{
-            $rawQuery=$conn->prepare('SELECT report_period,month_number,metric_code,business_unit,value_type,amount FROM ib_monthly_values WHERE report_period LIKE CONCAT(?,"-%") AND report_period<=? AND metric_code IN ("revenue_exist_cum","revenue_new_cum","mcm_cum") ORDER BY report_period DESC,month_number');
+            $rawQuery=$conn->prepare('SELECT report_period,month_number,metric_code,business_unit,value_type,amount FROM ib_monthly_values WHERE report_period LIKE CONCAT(?,"-%") AND (report_period<=? OR value_type="TARGET") AND metric_code IN ("revenue_exist_cum","revenue_new_cum","mcm_cum") ORDER BY report_period DESC,month_number');
             $rawQuery->bind_param('ss',$year,$period);$rawQuery->execute();
             $raw=$rawQuery->get_result()->fetch_all(MYSQLI_ASSOC);$rawQuery->close();
             $records=repairIbMonthlyFromCumulative($records,$raw,$period);
@@ -57,6 +57,18 @@ function loadIbPeriodHistory(mysqli $conn,string $period,bool $annualTargets=fal
                 }
                 ksort($byMonth);$records=array_values($byMonth);
             }
+            // Raw uploads store full-year plans as cumulative TARGET cells. Recover
+            // missing future monthly targets from those plans without importing actuals.
+            try{
+                $q=$conn->prepare('SELECT report_period,month_number,metric_code,business_unit,value_type,amount FROM ib_monthly_values WHERE report_period LIKE CONCAT(?,"-%") AND value_type="TARGET" AND metric_code IN ("revenue_exist_cum","revenue_new_cum","mcm_cum") ORDER BY report_period DESC,month_number');
+                $q->bind_param('s',$year);$q->execute();$rawTargets=$q->get_result()->fetch_all(MYSQLI_ASSOC);$q->close();
+                $rawTargets=array_values(array_filter($rawTargets,static fn($r)=>($r['value_type']??null)==='TARGET'&&isset($r['metric_code'],$r['business_unit'])));
+                if($rawTargets){
+                    $byMonth=[];foreach($records as $r)$byMonth[(int)$r['month_number']]=$r;
+                    for($m=1;$m<=12;$m++)if(!isset($byMonth[$m]))$byMonth[$m]=array_merge(array_fill_keys(['target_ib_fm','actual_ib_fm','target_ib_fd','actual_ib_fd','target_new_ib_fm','actual_new_ib_fm','target_new_ib_fd','actual_new_ib_fd','target_mcm','actual_mcm'],null),['report_period'=>$period,'month_number'=>$m]);
+                    ksort($byMonth);$records=repairIbMonthlyFromCumulative(array_values($byMonth),$rawTargets,$year.'-12');
+                }
+            }catch(mysqli_sql_exception $error){if($error->getCode()!==1146)throw $error;}
             foreach ($records as &$record) if ((int)$record['month_number']>$month) {
                 foreach (array_keys($record) as $key) if (str_starts_with($key,'actual_')) $record[$key]=null;
             }
@@ -96,7 +108,7 @@ function ibEditableCumulativeValues(array $rows,string $period): array {
     $chosen=[];
     foreach($rows as $row){
         $p=(string)($row['report_period']??'');$m=(int)$row['month_number'];$type=$row['value_type'];
-        if(substr($p,0,4)!==substr($period,0,4)||$p>$period||$m<1||$m>12)continue;
+        if(substr($p,0,4)!==substr($period,0,4)||($p>$period&&$type!=='TARGET')||$m<1||$m>12)continue;
         if($type==='ACTUAL'&&$m>(int)substr($p,5,2))continue;
         $key=$row['metric_code'].'|'.$row['business_unit'].'|'.$type.'|'.$m;
         $owner=$type==='ACTUAL'&&$m===(int)substr($p,5,2);
@@ -128,7 +140,7 @@ function fillIbTemplateHistory(Spreadsheet $book,string $period,array $records,a
         $exact=$raw[$metric][$unit][$type]??null;
         $sum=0.0;$complete=true;
         for($m=1;$m<=12;$m++){
-            if($source>$period && $m>$month)continue;
+            if($type==='ACTUAL' && $source>$period && $m>$month)continue;
             // A source uploaded in October cannot supply November/December actuals.
             if($type==='ACTUAL' && $m>min($month,(int)substr($source,5,2))){
                 $sheet->setCellValue(Coordinate::stringFromColumnIndex($m+4).$row,null);continue;
@@ -137,7 +149,7 @@ function fillIbTemplateHistory(Spreadsheet $book,string $period,array $records,a
             if($value===null||$value==='')$complete=false;
             elseif(!is_numeric($value)||!is_finite((float)$value))throw new RuntimeException('Nilai IB tersimpan tidak valid.');
             else $sum+=(float)$value;
-            $total=$exact!==null?($exact[$m]??null):($complete?$sum:null);
+            $total=$exact!==null&&array_key_exists($m,$exact)?$exact[$m]:($complete?$sum:null);
             if($total!==null&&$total!==''&&is_numeric($total))$sheet->setCellValue(Coordinate::stringFromColumnIndex($m+4).$row,(float)$total);
         }
     }
