@@ -197,6 +197,8 @@
 <script src="analysis-store.js?v=period-20261124"></script>
 <script src="analysis-to-tm-bod.js?v=upb-quarter-20261124"></script>
 <script src="analysis-lock.js?v=period-20261124"></script>
+<link rel="stylesheet" href="chart-data-status.css?v=compact-20261201">
+<script src="chart-data-status.js?v=compact-20261201"></script>
 <script>
   /* ================= PENGATURAN ================= */
   const REPORTS = [
@@ -987,7 +989,9 @@
   };
 
   /* ---------- Render utama ---------- */
+  const chartDataStatus=window.ChartDataStatus.setup({chart:'formulation',context:()=>({tab:st.tab,period:st.period})});
   async function render() {
+    chartDataStatus.sync();
     $("secTitle").textContent = st.sec;
     $("repTitle").textContent = st.report;
     document.querySelectorAll(".sec").forEach((b) => b.classList.toggle("on", b.dataset.sec === st.sec));

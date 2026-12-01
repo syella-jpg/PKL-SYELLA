@@ -207,6 +207,12 @@
 <script src="analysis-store.js?v=period-20261124"></script>
 <script src="analysis-to-tm-bod.js?v=upb-quarter-20261124"></script>
 <script src="analysis-lock.js?v=period-20261124"></script>
+<link rel="stylesheet" href="revenue-so-detail.css?v=charts-only-20261201">
+<script src="chart-hover.js?v=detail-ready-20261201"></script>
+<script src="revenue-so-detail.js?v=hover-ready-20261201"></script>
+<script src="division-detail.js?v=mtm-percent-detail-20261201"></script>
+<link rel="stylesheet" href="chart-data-status.css?v=compact-20261201">
+<script src="chart-data-status.js?v=compact-20261201"></script>
 <script>
   /* ================= PENGATURAN ================= */
   const REPORTS = [
@@ -525,7 +531,11 @@
   };
 
   /* ---------- Render utama ---------- */
+  const divisionDetail=window.DivisionDetail.setup({key:'biaya',context:()=>({tab:st.tab,period:st.period}),title:st.report});
+  const chartDataStatus=window.ChartDataStatus.setup({chart:'ratio-biaya',context:()=>({tab:st.tab,period:st.period})});
   async function render() {
+    chartDataStatus.sync();
+    divisionDetail.sync();
     $("secTitle").textContent = st.sec;
     $("repTitle").textContent = st.report;
     document.querySelectorAll(".sec").forEach((b) => b.classList.toggle("on", b.dataset.sec === st.sec));
@@ -568,7 +578,6 @@
   render();
 </script>
 
-<script src="chart-hover.js?v=follow-cursor-above-20261124"></script>
 <script src="scrollbar-auto-hide.js"></script>
 <script src="sidebar-toggle.js"></script>
 <script src="profile-menu.js"></script>

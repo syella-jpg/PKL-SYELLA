@@ -210,10 +210,13 @@
 <script src="ratio-upb-report.js?v=20261130"></script>
 <script src="report-templates.js?v=ethical-promotion-report-20261201"></script>
 <link rel="stylesheet" href="revenue-so-detail.css?v=wide-pair-20261124">
-<script src="revenue-so-detail.js?v=inline-download-20261124"></script>
+<script src="chart-hover.js?v=detail-ready-20261201"></script>
+<script src="revenue-so-detail.js?v=hover-ready-20261201"></script>
 <script src="analysis-store.js?v=period-20261124"></script>
 <script src="analysis-to-tm-bod.js?v=upb-quarter-20261124"></script>
 <script src="analysis-lock.js?v=period-20261124"></script>
+<link rel="stylesheet" href="chart-data-status.css?v=compact-20261201">
+<script src="chart-data-status.js?v=compact-20261201"></script>
 <script>
   /* ================= PENGATURAN ================= */
   const REPORTS = [
@@ -1344,7 +1347,9 @@
 
   const revenueDetail=window.RevenueSoDetail.setup({button:$("viewDetail"),container:$("revenueDetail"),context:()=>({tab:st.tab,period:st.period}),loadWorkbook:getChartWorkbook,chartSvg:reportBarChart});
   /* ---------- Render utama ---------- */
+  const chartDataStatus=window.ChartDataStatus.setup({chart:'selling-out',context:()=>({tab:st.tab,period:st.period})});
   async function render() {
+    chartDataStatus.sync();
     revenueDetail.sync();
     $("secTitle").textContent = st.sec;
     $("repTitle").textContent = st.report;
@@ -1381,7 +1386,6 @@
 
   if (window.parent === window) render();
 </script>
-<script src="chart-hover.js?v=detail-hover-20261124"></script>
 <script src="scrollbar-auto-hide.js"></script>
 <script src="sidebar-toggle.js"></script>
 <script src="profile-menu.js"></script>

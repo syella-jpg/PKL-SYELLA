@@ -1,0 +1,9 @@
+.chart-status-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;align-items:start;max-width:1400px;margin-right:8px}
+.chart-status-layout>.chartcard{width:100%;max-width:none;min-width:0;box-sizing:border-box;margin:0}
+.chart-data-status{box-sizing:border-box;padding:12px 14px;border:1px solid #f0d395;border-radius:12px;background:#fffbf0;color:#493b22;font-size:12px;line-height:1.35;overflow-wrap:anywhere;max-height:320px;overflow-y:auto;scrollbar-width:thin}
+.chart-data-status h3{margin:0 0 5px;font-size:14px}.chart-data-status p{margin:3px 0 8px}.chart-data-status ul{padding-left:16px;margin:0}.chart-data-status li{margin:0 0 9px}.chart-data-status li span,.chart-data-status li small{display:block}.chart-data-status small{font-size:11px;color:#71664f}
+.chart-data-status[data-state=complete]{background:#f2fbf6;border-color:#b9ddc7;color:#22583b}.chart-data-status[data-state=loading],.chart-data-status[data-state=unknown]{background:#f8f7fe;border-color:#ddd7ef;color:#554c6d}.chart-data-status button{border:1px solid #ccc5e2;border-radius:7px;background:white;padding:6px 10px;cursor:pointer}
+.chart-status-layout>.revenue-so-detail{grid-column:1/-1;grid-row:2;margin:4px 0 20px}
+@media(max-width:1100px){.chart-status-layout{grid-template-columns:minmax(0,1fr)}.chart-data-status{grid-row:2}.chart-status-layout>.revenue-so-detail{grid-row:3}}
+
+.chart-data-status li:last-child{margin-bottom:0}

@@ -14,15 +14,15 @@
    const output=URL.createObjectURL(png),link=document.createElement('a');link.href=output;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(output),1000);
   }finally{URL.revokeObjectURL(url);}
  }
- function setup({button,container,context,loadWorkbook,chartSvg}){
+ function setup({button,container,context,loadWorkbook,chartSvg,title="Revenue Konimex Selling Out (RP)",groupFor=tab=>groups[tab]}){
   container.className='revenue-so-detail';container.hidden=true;
   button.setAttribute('aria-controls',container.id);button.setAttribute('aria-expanded','false');
   let generation=0,opened=null;
   function collapse(){++generation;opened=null;container.hidden=true;button.textContent='Lihat Detail';button.setAttribute('aria-expanded','false');container.replaceChildren();}
   async function load(){
-   const {tab,period}=context(),labels=groups[tab];if(!labels){collapse();return;}
+   const {tab,period}=context(),labels=groupFor(tab);if(!labels){collapse();return;}
    const request=++generation;opened=tab+'|'+period;container.hidden=false;button.textContent='Sembunyikan Detail';button.setAttribute('aria-expanded','true');
-   container.innerHTML='<header><h2>Detail '+esc(tab)+'</h2><p>Revenue Konimex Selling Out (RP) · '+esc(period)+'</p></header><div data-content aria-live="polite">Memuat detail…</div>';
+   container.innerHTML='<header><h2>Detail '+esc(tab)+'</h2><p>'+esc(title)+' · '+esc(period)+'</p></header><div data-content aria-live="polite">Memuat detail…</div>';
    const content=container.querySelector('[data-content]');
    try{
     const book=await loadWorkbook(period),current=context();
@@ -34,13 +34,13 @@
     content.querySelectorAll('[data-detail-plot]').forEach(plot=>g.ChartHover?.attach(plot));
     content.querySelectorAll('[data-download]').forEach(download=>download.onclick=async()=>{
      const card=download.closest('.revenue-detail-chart'),error=card.querySelector('[data-error]');error.textContent='';download.disabled=true;
-     try{await downloadSvg(card.querySelector('svg'),'Revenue-SO-'+tab+'-'+download.dataset.download.replace(/ /g,'-')+'-'+period+'.png');}
+     try{await downloadSvg(card.querySelector('svg'),(title==='Revenue Konimex Selling Out (RP)'?'Revenue-SO':title.replace(/[^a-z0-9]+/gi,'-'))+'-'+tab+'-'+download.dataset.download.replace(/ /g,'-')+'-'+period+'.png');}
      catch(e){error.textContent=e.message||'Unduh grafik gagal.';}finally{download.disabled=false;}
     });
    }catch(error){if(request===generation&&!container.hidden)content.textContent=error.message||'Detail gagal dimuat.';}
   }
   button.onclick=()=>container.hidden?load():collapse();
-  function sync(){const {tab,period}=context();button.hidden=!groups[tab];if(!groups[tab])collapse();else if(!container.hidden&&opened!==tab+'|'+period)return load();}
+  function sync(){const {tab,period}=context();button.hidden=!groupFor(tab);if(!groupFor(tab))collapse();else if(!container.hidden&&opened!==tab+'|'+period)return load();}
   sync();return {sync};
  }
  g.RevenueSoDetail={setup,downloadSvg,groupsFor:tab=>[...(groups[tab]||[])]};
