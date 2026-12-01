@@ -2,7 +2,7 @@
  const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=tm_bod_analysis_api':new URL('../api/report.php?endpoint=tm_bod_analysis_api',document.currentScript.src).href;
  function user(){try{return JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch(_){return null;}}
  function button(id){
-  if(user()?.username!=='admin 1')return '';
+  if(user()?.access?!global.PortalAccess.can('action:tm-transfer'):user()?.username!=='admin 1')return '';
   const safe=String(id).replace(/[^a-zA-Z0-9_-]/g,'');
   return '<button class="note-to-tm-bod" data-action="tm-bod" data-id="'+safe+'" title="Masukkan ke TM BOD">TM BOD</button>';
  }
@@ -55,9 +55,9 @@
   });
  }
  async function send(id,period,notify){
-  const account=user();if(account?.username!=='admin 1'){notify('Fitur ini hanya untuk admin 1.');return;}
+  const account=user();if(account?.access?!global.PortalAccess.can('action:tm-transfer'):account?.username!=='admin 1'){notify('Fitur ini hanya untuk admin 1.');return;}
   async function request(action,revision=null){
-   const response=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(account.transferToken||'')},body:JSON.stringify({action,id:String(id),period,revision})});
+   const response=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(account.transferToken||account.uploadToken||'')},body:JSON.stringify({action,id:String(id),period,revision})});
    const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Pengiriman gagal.');return result;
   }
   try{

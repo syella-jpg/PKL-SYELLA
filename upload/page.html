@@ -123,7 +123,7 @@
   #protectionWarning { position:fixed; inset:0; margin:auto; max-height:calc(100dvh - 40px); overflow:auto; }
   #protectionWarning::backdrop { background:rgba(15,23,42,.45); }
 </style>
-<script src="../dashboard/portal-access.js?v=gb-direct-20261201"></script>
+<script src="../dashboard/portal-access.js?v=users-edit-20261201"></script>
 </head>
 <body>
 
@@ -254,7 +254,7 @@
 
 
 <script>
-(()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.username!=='admin 2')return;const a=document.createElement('a');a.textContent='Kelola File';a.href="kelola-file.html";a.className="back-menu";document.querySelector(".upload-nav")?.append(a);})();
+(()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.access?!window.PortalAccess.can('files:manage'):u?.username!=='admin 2')return;const a=document.createElement('a');a.textContent='Kelola File';a.href="kelola-file.html";a.className="back-menu";document.querySelector(".upload-nav")?.append(a);})();
 </script>
 <script src="upload-notice.js?v=20261124"></script>
 <script src="upload-access.js?v=cost-saving-20261201"></script>

@@ -1,7 +1,7 @@
 (function(global){
   let user=null;try{user=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch(_){}
-  const director=user?.username==='direksi';global.TmBodDirector=director;
-  if(!director&&user?.username!=='admin 1')return;
+  const director=user?.access?global.PortalAccess.can('action:tm-notes'):user?.username==='direksi';global.TmBodDirector=director;
+  if(!director&&!(user?.access?global.PortalAccess.can('dashboard:tm'):user?.username==='admin 1'))return;
   const $=id=>document.getElementById(id);
   if(director){
     document.body.classList.add('director-view');
@@ -29,7 +29,7 @@
   const key=p=>p.year+'-'+p.quarter;
   const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=tm_bod_director_notes_api':new URL('../api/report.php?endpoint=tm_bod_director_notes_api',document.currentScript.src).href;
   async function request(p,text){
-    const options={cache:'no-store',headers:{Authorization:'Bearer '+(user.transferToken||'')}};
+    const options={cache:'no-store',headers:{Authorization:'Bearer '+(user.transferToken||user.uploadToken||'')}};
     let url=endpoint;
     if(text!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify({...p,text});}else url+='&'+new URLSearchParams(p);
     const response=await fetch(url,options),result=await response.json();

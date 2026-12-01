@@ -12,10 +12,11 @@ try{
  if($method==='POST'&&($data['action']??'')==='login'){
   $user=strtolower(trim((string)($data['username']??'')));$password=$data['password']??'';
   if(!reportLoginValid($user,$password))throw new RuntimeException('Username atau password salah.',401);
+  portalUsersSchema($db);$account=portalLoadUser($db,$user);portalAssertActive($account);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $q=uploadLockQuery($db,'INSERT INTO report_upload_sessions(token_hash,username,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 1 DAY))','ss',[$hash,$user]);$q->close();
   setcookie('konimex_report_session',$token,['expires'=>time()+86400,'path'=>'/','httponly'=>true,'secure'=>(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'),'samesite'=>'Lax']);
-  echo json_encode(['success'=>true,'token'=>$token]);exit;
+  echo json_encode(['success'=>true,'token'=>$token,'access'=>portalPublicAccess($account)]);exit;
  }
  // Session token travels in a header for GET to avoid leaking it in URLs/logs.
  $auth=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/D',$auth,$m)?$m[1]:(string)($data['upload_token']??'');
@@ -33,6 +34,6 @@ try{
  $q=uploadLockQuery($db,'SELECT section,has_upload,locked,filename,uploaded_by,uploaded_at,unlocked_by,unlocked_at,revision FROM report_upload_files WHERE report_period=?','s',[$period]);$stored=[];
  foreach($q->get_result()->fetch_all(MYSQLI_ASSOC) as $row)$stored[$row['section']]=$row;$q->close();
  $rows=[];foreach(uploadFileCatalog() as $section){$record=$stored[$section]??[];if(empty($record['has_upload'])&&!uploadIsAnnual($section)){ $effective=uploadEffectiveMetadata($db,$section,$period);if($effective)$record=array_merge($record,$effective);}$rows[]=array_merge(['section'=>$section,'filename'=>null,'uploaded_by'=>null,'uploaded_at'=>null,'unlocked_by'=>null,'unlocked_at'=>null,'revision'=>0,'annual'=>uploadIsAnnual($section)],$record,['uploaded'=>!empty($record['has_upload']),'locked'=>!empty($record['locked'])]);}
- echo json_encode(['success'=>true,'period'=>$period,'canUnlock'=>uploadCanUnlock($user),'timezone'=>'Asia/Jakarta','data'=>$rows]);
+ echo json_encode(['success'=>true,'period'=>$period,'canUnlock'=>uploadCanUnlock($user)&&reportPermission('files:unlock'),'timezone'=>'Asia/Jakarta','data'=>$rows]);
 }catch(Throwable $error){$code=(int)$error->getCode();http_response_code(in_array($code,[401,403,423],true)?$code:($error instanceof InvalidArgumentException?400:500));echo json_encode(['success'=>false,'message'=>$error instanceof InvalidArgumentException||in_array($code,[401,403,423],true)?$error->getMessage():'Kelola File gagal diakses. Periksa migrasi dan koneksi database.']);}
 finally{if($db)$db->close();}

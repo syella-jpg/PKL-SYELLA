@@ -10,7 +10,7 @@
  if(/^Q[1-4]$/.test(query.get('quarter')||''))$('quarter').value=query.get('quarter');
  else if(/^20\d{2}-(0[1-9]|1[0-2])$/.test(priorPeriod))$('quarter').value='Q'+Math.ceil(Number(priorPeriod.slice(5,7))/3);
  async function request(action,params={},post=false){
-  const options={cache:'no-store',headers:{Authorization:'Bearer '+(user()?.transferToken||'')}};
+  const options={cache:'no-store',headers:{Authorization:'Bearer '+(user()?.transferToken||user()?.uploadToken||'')}};
   let url=endpoint;
   if(post){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify({action,...params});}
   else url+='&'+new URLSearchParams({action,...params});
@@ -63,7 +63,7 @@
      lock(true);message.textContent='Memproses desain PowerPoint. Desain aktif belum berubah…';
      try{
       const payload=new FormData();payload.append('year',loadedYear);payload.append('file',file);
-      const response=await fetch(endpoint.replace('tm_bod_templates_api','tm_bod_design_api'),{method:'POST',headers:{Authorization:'Bearer '+(user()?.transferToken||'')},body:payload});
+      const response=await fetch(endpoint.replace('tm_bod_templates_api','tm_bod_design_api'),{method:'POST',headers:{Authorization:'Bearer '+(user()?.transferToken||user()?.uploadToken||'')},body:payload});
       const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Upload desain gagal.');
       designPages=result.pages;config.design={uploadId:result.id,sourceYear:Number(loadedYear),cover:0,analysis:Math.min(1,designPages.length-1),coverColor:'#ffffff',analysisColor:'#111111'};changed();draw();message.textContent='Desain siap ditinjau. Pilih slide, simpan draf, lalu aktifkan template.';
      }catch(error){message.textContent=error.message;}finally{lock(false);}
@@ -96,7 +96,7 @@
    async function load(){
     if(busy)return;lock(true);
     try{const result=await request('draft',{year:target.value,from:from.value});config=result.data;version=result.version;loadedYear=target.value;dirty=false;designPages=[];
-     if(config.design){const response=await fetch(endpoint.replace('tm_bod_templates_api','tm_bod_design_api')+'&'+new URLSearchParams({year:config.design.sourceYear||loadedYear,id:config.design.uploadId}),{headers:{Authorization:'Bearer '+(user()?.transferToken||'')}});const design=await response.json();if(!response.ok||!design.success)throw new Error(design.message||'Desain draf gagal dimuat.');designPages=design.pages;}
+     if(config.design){const response=await fetch(endpoint.replace('tm_bod_templates_api','tm_bod_design_api')+'&'+new URLSearchParams({year:config.design.sourceYear||loadedYear,id:config.design.uploadId}),{headers:{Authorization:'Bearer '+(user()?.transferToken||user()?.uploadToken||'')}});const design=await response.json();if(!response.ok||!design.success)throw new Error(design.message||'Desain draf gagal dimuat.');designPages=design.pages;}
      draw();message.textContent='Draf '+loadedYear+' dimuat. Belum mengubah template aktif.';get('[data-apply]').hidden=true;}
     catch(error){config=null;area.replaceChildren();message.textContent=error.message;}finally{lock(false);}
    }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/portal_users.php';
 /** Shared, server-enforced Pharma scope. No workbook or database contents logged. */
 function reportRoleUser(): string {return strtolower(trim($GLOBALS['reportAccessUser']??''));}
 function reportDepartmentUser(string $user): bool {return (bool)preg_match('/^(?:gb [1-6]|ethical|ib)$/D',strtolower(trim($user)));}
@@ -9,12 +10,12 @@ function reportGbGroups(): array {return array_map(static fn($n)=>'gb'.$n,report
 function reportGbSql(string $field='gb',bool $labels=false): string {return ' AND '.$field.' IN ('.($labels?implode(',',array_map(static fn($n)=>"'".$n."','GB ".$n."'",reportInputGbs())):implode(',',reportInputGbs())).')';}
 function reportLoginValid($user,$password): bool {return is_string($user)&&is_string($password)&&(reportDepartmentUser($user)?hash_equals('test',$password):(in_array($user,['admin 1','admin 2','test 1','direksi','pharma'],true)&&hash_equals($user,$password)));}
 function reportAllowedTabs(): array {if(reportRoleUser()==='ethical')return ['ETHICAL'];if(reportRoleUser()==='ib')return ['INTERNATIONAL BUSINESS','IB','EBITDA IB'];$gb=reportInputGbs()[0];return in_array($gb,[1,4],true)?['PHARMA','FARMASI']:(in_array($gb,[2,3],true)?['HCE']:['FOOD']);}
-function reportRoleUploads(): array {return in_array(reportRoleUser(),['ethical','ib'],true)?[strtoupper(reportRoleUser())]:reportPharmaUploads();}
+function reportRoleUploads(): array {if(isset($GLOBALS['reportUserPermissions'])){if(!reportPermission('menu:upload'))return [];$out=[];foreach(portalFeatureCatalog() as $key=>$feature)if(isset($feature['section'])&&reportPermission($key))$out[]=$feature['section'];if(in_array('UNIT & Revenue',$out,true))$out[]='REVENUE VERSI EDP MNJ';return $out;}$base= in_array(reportRoleUser(),['ethical','ib'],true)?[strtoupper(reportRoleUser())]:reportPharmaUploads();return array_values(array_filter($base,static fn($s)=>reportPermission('menu:upload')&&reportPermission('upload:'.($s==='REVENUE VERSI EDP MNJ'?'UNIT & Revenue':$s))));}
 function reportPharmaReports(): array {return [
  'Revenue Konimex Selling Out (RP)','MCM Konimex Sell In (RP)','Revenue Konimex Selling In (RP)','Ratio Biaya (Biaya vs Selling in)',
  'RATIO SELL OUT VS SELL IN (RUPIAH)','RATIO SELL OUT VS SELL IN (UNIT)','MTM Contribution','Revenue Konimex sell in (Unit)',
  'Revenue Konimex Sell Out (UNIT)','Achievement & Growth Sell Out & Sell In (RP & UNIT)'];}
-function reportPharmaTab(string $report,string $tab): bool {return in_array(strtoupper($report),array_map('strtoupper',reportPharmaReports()),true)&&in_array(strtoupper(trim($tab)),reportAllowedTabs(),true);}
+function reportPharmaTab(string $report,string $tab): bool {if(isset($GLOBALS['reportUserPermissions'])&&!in_array(strtoupper($report),array_map('strtoupper',reportPharmaReports()),true)){foreach(portalFeatureCatalog() as $id=>$feature)if(str_starts_with($id,'dashboard:')&&strcasecmp($feature['label'],$report)===0&&reportPermission($id))return true;return false;}return in_array(strtoupper($report),array_map('strtoupper',reportPharmaReports()),true)&&in_array(strtoupper(trim($tab)),reportAllowedTabs(),true);}
 function reportPharmaUploads(): array {return ['UNIT & Revenue','REVENUE VERSI EDP MNJ','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In'];}
 function reportGb($value): ?int {
  $value=strtoupper(trim((string)$value));
@@ -27,9 +28,11 @@ function reportPharmaRows(array $rows,string $field,bool $reject=false): array {
 }
 function reportPharmaFilter(string $endpoint,array $payload): array {
  if(($payload['success']??true)===false||$endpoint==='chart_data_status_api')return $payload;
+ if(!in_array($endpoint,['analysis_api','biaya_api','revenue_so_targets_api','unit_sell_out_targets_api','revenue_edp_mnj_target_api','bod_kx_sell_in_api','unit_api','revenue_so_api','revenue_edp_mnj_api'],true))return $payload;
  if($endpoint==='analysis_api'){
   $notes=[];foreach($payload['data']??[] as $key=>$items){$parts=explode('|',$key);if(count($parts)===3&&reportPharmaTab($parts[0],$parts[1]))$notes[$key]=$items;}$payload['data']=(object)$notes;return $payload;
  }
+ if(!in_array($endpoint,['biaya_api','revenue_so_targets_api','unit_api','revenue_so_api','revenue_edp_mnj_api','revenue_edp_mnj_target_api','unit_sell_out_targets_api','bod_kx_sell_in_api'],true))return $payload;
  if($endpoint==='biaya_api'){
   foreach(['target','actual'] as $kind)if(isset($payload['data'][$kind]))$payload['data'][$kind]=array_intersect_key($payload['data'][$kind],array_flip(array_merge(array_map(static fn($n)=>'existing'.$n,reportInputGbs()),array_map(static fn($n)=>'new'.$n,reportInputGbs()))));return $payload;
  }
@@ -41,6 +44,13 @@ function reportPharmaFilter(string $endpoint,array $payload): array {
  if(isset($payload['total'],$payload['data'])&&is_array($payload['data']))$payload['total']=count($payload['data']);return $payload;
 }
 function assertReportRoleEndpoint(string $endpoint,array $data,string $method): void {
+ if(in_array($endpoint,['user_access_api','users_api'],true)){if($endpoint==='users_api')portalAssertManager(reportRoleUser());return;}
+ if(isset($GLOBALS['reportUserPermissions'])){
+  if(reportIsPharma()&&$method==='GET'&&in_array($endpoint,['upload','bod_kx_sell_in_api'],true)&&($data['download']??false))throw new RuntimeException('Unduhan sumber lengkap tidak tersedia untuk lingkup GB.',403);
+  if($endpoint==='report_input_template'&&$method!=='GET')throw new RuntimeException('Template hanya dapat diunduh melalui GET.',403);
+  if(in_array($endpoint,['analysis_api','analysis_locks_api'],true)&&$method==='POST'&&reportIsPharma()&&in_array(strtoupper((string)($data['report']??'')),array_map('strtoupper',reportPharmaReports()),true)&&!reportPharmaTab((string)($data['report']??''),(string)($data['tab']??'')))throw new RuntimeException('Analisis hanya untuk bagian akun ini.',403);
+  return;
+ }
  if(!reportRestricted())return;
   if($endpoint==='upload_files_api'&&($data['action']??'')==='logout')return;
   if($endpoint==='upload'&&$method==='POST'&&!in_array($data['divisi']??'',reportRoleUploads(),true))throw new RuntimeException('Bagian upload tidak diizinkan untuk akun ini.',403);
@@ -71,8 +81,11 @@ function enforceReportAccess(string $endpoint): void {
     if(!str_starts_with($endpoint,'tm_bod_'))throw $error;
     $hash=hash('sha256',$token);$q=$db->prepare('SELECT username FROM tm_bod_transfer_sessions WHERE token_hash=? AND expires_at>NOW()');$q->bind_param('s',$hash);$q->execute();$record=$q->get_result()->fetch_assoc();$q->close();if(!$record)throw $error;$user=$record['username'];
    }
+   $account=portalLoadUser($db,$user);portalAssertActive($account);
   }finally{$db->close();}
-  $GLOBALS['reportAccessUser']=$user;if(!reportRestricted())return;
+  $GLOBALS['reportAccessUser']=$user;$GLOBALS['reportUserPermissions']=$account['permissions'];$GLOBALS['reportUserAccess']=portalPublicAccess($account);portalAssertEndpoint($endpoint,$data,$_SERVER['REQUEST_METHOD']??'GET');
+  if($endpoint==='analysis_api')ob_start(static function($body)use($endpoint){$payload=json_decode($body,true);return is_array($payload)?json_encode(portalFilterResponse($endpoint,$payload),JSON_UNESCAPED_UNICODE):$body;});
+  if(!reportRestricted())return;
   assertReportRoleEndpoint($endpoint,$data,$_SERVER['REQUEST_METHOD']??'GET');
   if($endpoint!=='report_input_template'&&(!in_array(reportRoleUser(),['ethical','ib'],true)||$endpoint==='analysis_api'))ob_start(static function($body)use($endpoint){$payload=json_decode($body,true);return is_array($payload)?json_encode(reportPharmaFilter($endpoint,$payload),JSON_UNESCAPED_UNICODE):$body;});
  }catch(Throwable $e){http_response_code(in_array((int)$e->getCode(),[401,403],true)?(int)$e->getCode():401);header('Content-Type: application/json; charset=utf-8');echo json_encode(['success'=>false,'message'=>in_array((int)$e->getCode(),[401,403],true)?$e->getMessage():'Sesi tidak dapat diperiksa. Silakan login ulang.']);exit;}

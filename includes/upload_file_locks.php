@@ -4,7 +4,7 @@ function uploadFileCatalog(): array {
     $base=['COST SAVING','IB','ETHICAL','MTM','MNJ','UNIT & Revenue','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BIAYA','TARGET REVENUE','DAFTAR','LAUNCH','SERVICE LEVEL','BOD KX Sell In','BOD MNJ','BOD JML SDM','BOD BI.Opr & BOD BI.SDM','RATIO UPB','UPB BJ kx','UPB non BJ','UPB DISTR','DATA PARETO UPB','complaint - Accident','BRANCH AVAILABILITY','DOI','NEAR ED','TOP 10 NEAR ED','Revenue Konimex Selling Out'];
     foreach(range(1,6) as $gb)foreach(['UNIT & Revenue','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In'] as $section)$base[]=$section.' · GB '.$gb;return $base;
 }
-function uploadRoleLockSection(string $section): string {return preg_match('/^gb ([1-6])$/D',reportRoleUser(),$m)?$section.' · GB '.$m[1]:$section;}
+function uploadRoleLockSection(string $section): string {return in_array($section,['UNIT & Revenue','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In'],true)&&preg_match('/^gb ([1-6])$/D',reportRoleUser(),$m)?$section.' · GB '.$m[1]:$section;}
 function uploadCanonicalSection(string $section): string {
     if(preg_match('/^(NEAR ED|TOP 10 NEAR ED) TW [1-4]$/D',$section,$m))return $m[1];
     return $section==='REVENUE VERSI EDP MNJ'?'UNIT & Revenue':$section;
@@ -24,8 +24,8 @@ function uploadSessionUser($db,string $token): string {
     if(!$row)throw new RuntimeException('Sesi upload berakhir. Silakan login ulang.',401);
     return $row['username'];
 }
-function uploadCanManage(string $user): bool { return $user==='admin 2'; }
-function uploadCanUnlock(string $user): bool { return $user==='admin 2'; }
+function uploadCanManage(string $user): bool {return isset($GLOBALS['reportUserPermissions'])?$user===($GLOBALS['reportAccessUser']??'')&&reportPermission('files:manage'):$user==='admin 2';}
+function uploadCanUnlock(string $user): bool {return isset($GLOBALS['reportUserPermissions'])?$user===($GLOBALS['reportAccessUser']??'')&&reportPermission('files:unlock'):$user==='admin 2';}
 function uploadValidateScope(string $section,string $period): void {
     if(!in_array($section,uploadFileCatalog(),true)||!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D',$period))throw new InvalidArgumentException('Bagian file atau periode tidak valid.');
 }
@@ -177,8 +177,9 @@ function guardReportFileUpload(string $endpoint): void {
         $auth=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/D',$auth,$m)?$m[1]:(string)($data['upload_token']??'');
         $user=uploadSessionUser($db,$token);
         if($user!==reportRoleUser())throw new RuntimeException('Sesi upload berbeda dari sesi laporan.',403);
-        if(!in_array($user,['admin 1','admin 2','test 1','pharma'],true)&&!reportDepartmentUser($user))throw new RuntimeException('Akun ini tidak diizinkan mengunggah file.',403);
+        if(!isset($GLOBALS['reportUserPermissions'])&&!in_array($user,['admin 1','admin 2','test 1','pharma'],true)&&!reportDepartmentUser($user))throw new RuntimeException('Akun ini tidak diizinkan mengunggah file.',403);
         [$section,$period]=$scope;
+        assertReportPermission('menu:upload');assertReportPermission('upload:'.$section);
         if(in_array($section,['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true)&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Sheet target terkunci di luar periode Januari. Hubungi pihak CSPPM untuk melakukan koreksi.');
         if(reportRestricted()&&!in_array($section,reportRoleUploads(),true))throw new RuntimeException('Bagian upload tidak diizinkan untuk akun ini.',403);
         $filename=basename(str_replace('\\','/',(string)($_FILES['file']['name']??$data['upload_filename']??$data['source']??'Upload '.$section)));

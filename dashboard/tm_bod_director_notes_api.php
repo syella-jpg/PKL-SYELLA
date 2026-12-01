@@ -17,11 +17,13 @@ try{
     $authorization=$_SERVER['HTTP_AUTHORIZATION']??'';
     if(!preg_match('/^Bearer ([a-f0-9]{64})$/D',$authorization,$m)){http_response_code(401);throw new InvalidArgumentException('Login ulang untuk membuka catatan direksi.');}
     $hash=hash('sha256',$m[1]);$conn=openReportConnection();$conn->query("SET time_zone='+07:00'");
+    if(isset($GLOBALS['reportUserPermissions']))$user=['username'=>reportRoleUser()];else{
     $q=$conn->prepare('SELECT username FROM tm_bod_transfer_sessions WHERE token_hash=? AND expires_at>NOW()');$q->bind_param('s',$hash);$q->execute();$user=$q->get_result()->fetch_assoc();$q->close();
     if(!$user||!in_array($user['username'],['direksi','admin 1'],true)){http_response_code(403);throw new InvalidArgumentException('Sesi tidak berlaku. Silakan login ulang.');}
+    }
     $conn->query("CREATE TABLE IF NOT EXISTS tm_bod_director_notes (id CHAR(32) NOT NULL PRIMARY KEY,report_year SMALLINT UNSIGNED NOT NULL,quarter CHAR(2) NOT NULL,note_text TEXT NOT NULL,created_by VARCHAR(150) NOT NULL,created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,INDEX idx_director_period (report_year,quarter,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     if($method==='POST'){
-        if($user['username']!=='direksi'){http_response_code(403);throw new InvalidArgumentException('Catatan ini diisi oleh direksi.');}
+        if(isset($GLOBALS['reportUserPermissions'])?!reportPermission('action:tm-notes'):$user['username']!=='direksi'){http_response_code(403);throw new InvalidArgumentException('Catatan ini diisi oleh direksi.');}
         $text=$data['text']??null;if(!is_string($text)||trim($text)===''||mb_strlen($text)>10000)throw new InvalidArgumentException('Isi catatan maksimal 10.000 karakter.');
         $text=trim($text);$id=bin2hex(random_bytes(16));$q=$conn->prepare('INSERT INTO tm_bod_director_notes (id,report_year,quarter,note_text,created_by) VALUES (?,?,?,?,?)');$q->bind_param('sisss',$id,$year,$quarter,$text,$user['username']);$q->execute();$q->close();
         echo json_encode(['success'=>true,'id'=>$id]);

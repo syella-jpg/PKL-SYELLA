@@ -45,13 +45,16 @@ try {
  if(($data['action']??'')==='login') {
   $username=$data['username']??'';
   if(!in_array($username,['admin 1','direksi'],true)||($data['password']??'')!==$username){http_response_code(401);throw new InvalidArgumentException('Username atau password salah.');}
+  $account=portalLoadUser($conn,$username);portalAssertActive($account);if(!in_array('dashboard:tm',$account['permissions'],true))throw new RuntimeException('Akses TM BOD tidak diberikan.',403);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $conn->query('DELETE FROM tm_bod_transfer_sessions WHERE expires_at<=NOW()');
   $q=$conn->prepare("INSERT INTO tm_bod_transfer_sessions (token_hash,username,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 1 DAY))");$q->bind_param('ss',$hash,$username);$q->execute();$q->close();echo json_encode(['success'=>true,'token'=>$token]);exit;
  }
  $authorization=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/',$authorization,$match)?$match[1]:'';$hash=hash('sha256',$token);
+ if(isset($GLOBALS['reportUserPermissions'])){assertReportPermission('action:tm-transfer');$user=['username'=>reportRoleUser()];}else{
  $q=$conn->prepare("SELECT username FROM tm_bod_transfer_sessions WHERE token_hash=? AND expires_at>NOW() AND username='admin 1'");$q->bind_param('s',$hash);$q->execute();$user=$q->get_result()->fetch_assoc();$q->close();
  if(!$user){http_response_code(403);throw new InvalidArgumentException('Hanya admin 1 yang dapat mengirim analisis ke TM BOD. Login ulang.');}
+ }
  $id=$data['id']??'';$period=$data['period']??'';
  if(!is_string($id)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/',$id)||!is_string($period)||!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/',$period))throw new InvalidArgumentException('Analisis atau periode tidak valid.');
  ensureAnalysisPeriodColumn($conn);

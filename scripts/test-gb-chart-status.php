@@ -1,0 +1,15 @@
+<?php
+require __DIR__.'/../includes/report_access.php';require __DIR__.'/../includes/chart_data_status.php';
+function gbStatusCheck($ok,$message){if(!$ok)throw new RuntimeException($message);}
+$GLOBALS['reportAccessUser']='gb 1';$payload=['success'=>true,'data'=>[['id'=>'unit','label'=>'UNIT & Revenue','state'=>'stale'],['id'=>'target','label'=>'TARGET REVENUE','state'=>'missing']]];gbStatusCheck(reportPharmaFilter('chart_data_status_api',$payload)===$payload,'Status rows must survive the GB data filter');
+class GbStatusDb {public array $queries=[];function prepare($sql){gbStatusCheck(str_starts_with($sql,'SELECT '),'Read only');gbStatusCheck(!preg_match('/\b(payload|base64|filename|unit_value|rupiah)\b/i',$sql),'Metadata only');$this->queries[]=$sql;return new GbStatusStatement($sql);}}
+class GbStatusStatement {public array $args=[];function __construct(public string $sql){}function bind_param($types,&...$args){$this->args=$args;}function execute(){}function close(){}function get_result(){
+ if(str_contains($this->sql,'information_schema')){$table=$this->args[0];$cols=match($table){'UNIT'=>['report_period','gb'],'revenue_edp_mnj'=>['report_period','gb'],'target_revenue'=>['product'],'report_upload_files'=>['report_period','section','has_upload'],'biaya'=>['report_year','gb'],default=>[]};$rows=array_map(fn($c)=>['COLUMN_NAME'=>$c],$cols);}
+ elseif(str_contains($this->sql,'`target_revenue`')){gbStatusCheck(str_contains($this->sql,"GB 1 | %"),'Annual target own GB predicate');$rows=[];}
+ elseif(str_contains($this->sql,'`report_upload_files`')){gbStatusCheck(str_contains($this->sql,"section='BIAYA · GB 1' AND has_upload=1"),'Scoped cost upload');$rows=[['source_period'=>'2026-09']];}
+ elseif(str_contains($this->sql,'`biaya`')){gbStatusCheck(str_contains($this->sql,"gb IN ('1','GB 1')"),'Scoped legacy costs');$rows=[];}
+ else{gbStatusCheck(str_contains($this->sql,"gb IN ('1','GB 1')"),'GB 2 upload must not count for GB 1');$rows=[['source_period'=>'2026-08']];}
+ return new class($rows){function __construct(public array $rows){}function fetch_all($mode){return $this->rows;}};}}
+$db=new GbStatusDb();$rows=chartDataStatus($db,'mcm','Pharma','2026-10',true);gbStatusCheck(count($rows)===3,'Three required sources');gbStatusCheck($rows[0]['state']==='stale'&&$rows[0]['source_period']==='2026-08','GB 1 stale source retained');gbStatusCheck($rows[1]['state']==='missing','GB 1 missing annual target');gbStatusCheck($rows[2]['state']==='stale'&&$rows[2]['source_period']==='2026-09','GB 1 cost month');gbStatusCheck(reportPharmaFilter('chart_data_status_api',['success'=>true,'data'=>$rows])['data']===$rows,'Complete API status list retained');
+$GLOBALS['reportAccessUser']='gb 6';gbStatusCheck(str_contains(chartStatusGbPredicate('target_revenue',['product'],[]),'GB 6'),'GB 6 metadata isolation');
+echo "PASS GB status list survives API filtering; missing/stale source months are scoped to the logged-in GB, with read-only metadata queries and no workbook values. Mock DB only.\n";

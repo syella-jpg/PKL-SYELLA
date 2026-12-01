@@ -10,7 +10,7 @@ function readTemplatePassword($db): string {
     catch(mysqli_sql_exception $e){if($e->getCode()===1146)return 'testing';throw $e;}
 }
 function saveTemplatePassword($db,string $password,string $user): void {
-    if($user!=='admin 2')throw new RuntimeException('Pengaturan password sheet hanya tersedia untuk admin 2.',403);
+    if(isset($GLOBALS['reportUserPermissions'])?($user!==($GLOBALS['reportAccessUser']??'')||!reportPermission('settings:templates')):$user!=='admin 2')throw new RuntimeException('Pengaturan password sheet hanya tersedia untuk admin 2.',403);
     $password=validateTemplatePassword($password);
     $db->query('CREATE TABLE IF NOT EXISTS report_template_settings (setting_key VARCHAR(64) NOT NULL PRIMARY KEY,setting_value VARCHAR(255) NOT NULL,updated_by VARCHAR(80) NOT NULL,updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
     $q=$db->prepare("INSERT INTO report_template_settings (setting_key,setting_value,updated_by) VALUES ('sheet_password',?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)");

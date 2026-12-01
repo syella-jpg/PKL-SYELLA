@@ -68,7 +68,7 @@ function chartStatusGbPredicate(string $table,array $names,array $spec): ?string
  if(in_array('gb',$names,true))return " AND gb IN ('".$gb."','GB ".$gb."')";
  if($table==='target_revenue'&&in_array('product',$names,true))return " AND product LIKE '% | GB ".$gb." | %'";
  if(in_array('product',$names,true))return " AND LOWER(TRIM(product)) IN ('gb".$gb."','gb ".$gb."','exist gb ".$gb."','np gb ".$gb."')";
- return null;
+ return in_array($spec['label']??'',['UNIT & Revenue','TARGET REVENUE','TARGET UNIT SELL OUT','BIAYA','BOD KX Sell In','TARGET BOD KX Sell In'],true)?null:'';
 }
 function chartStatusAvailable($db,array $spec,string $year): array {
  $periods=[];$annual=false;

@@ -255,15 +255,15 @@
         transferToken = result.token;
       } catch (failure) { error.textContent = failure.message || 'Server login tidak dapat dihubungi.'; return; }
     }
-    let uploadToken=null;
+    let uploadToken=null,access=null;
     try {
       const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=upload_files_api':'../api/report.php?endpoint=upload_files_api';
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',username:user,password:pass.value})});
-      const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Sesi upload gagal dibuat.');uploadToken=result.token;
+      const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Sesi upload gagal dibuat.');uploadToken=result.token;access=result.access;
     } catch(failure){error.textContent=failure.message||'Server login tidak dapat dihubungi.';return;}
     try {
       for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key.startsWith('corporate_api_cache_')||key.startsWith('konimex_'))sessionStorage.removeItem(key);}
-      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: /^(?:gb [1-6]|ethical|ib)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator', transferToken, uploadToken}));
+      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: /^(?:gb [1-6]|ethical|ib)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator', transferToken, uploadToken, access}));
     } catch (_) {
       error.textContent = 'Sesi login tidak dapat disimpan. Izinkan penyimpanan browser lalu coba lagi.';
       return;

@@ -33,11 +33,11 @@
      return '<section class="revenue-detail-chart"><header><h3>'+label+'</h3><button type="button" data-download="'+label+'">Unduh PNG</button></header><div data-detail-plot>'+chart+'</div><p data-error role="status"></p></section>';
     }).join('');
     content.querySelectorAll('[data-detail-plot]').forEach(plot=>g.ChartHover?.attach(plot));
-    content.querySelectorAll('[data-download]').forEach(download=>download.onclick=async()=>{
+    content.querySelectorAll('[data-download]').forEach(download=>{download.hidden=!!g.PortalAccess?.can&&!g.PortalAccess.can('action:png');download.onclick=async()=>{
      const card=download.closest('.revenue-detail-chart'),error=card.querySelector('[data-error]');error.textContent='';download.disabled=true;
      try{await downloadSvg(card.querySelector('svg'),(title==='Revenue Konimex Selling Out (RP)'?'Revenue-SO':title.replace(/[^a-z0-9]+/gi,'-'))+'-'+tab+'-'+download.dataset.download.replace(/ /g,'-')+'-'+period+'.png');}
      catch(e){error.textContent=e.message||'Unduh grafik gagal.';}finally{download.disabled=false;}
-    });
+    };});
    }catch(error){if(request===generation&&!container.hidden)content.textContent=error.message||'Detail gagal dimuat.';}
   }
   button.onclick=()=>container.hidden?load():collapse();

@@ -122,7 +122,7 @@
   }
   @media (max-width: 390px) { .grid { grid-template-columns: 1fr; } }
 </style>
-<script src="../dashboard/portal-access.js?v=gb-direct-20261201"></script>
+<script src="../dashboard/portal-access.js?v=users-edit-20261201"></script>
 </head>
 <body>
 
@@ -156,7 +156,7 @@
 </main>
 
 <script>
-(()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.username!=='admin 2')return;const a=document.createElement('a');a.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2-3h9v16H3Z"/><path d="M8 11h8M8 15h5"/></svg><span>Kelola File</span>';a.href="../upload/kelola-file.html";a.className="upload manage-files";document.querySelector(".toolbar")?.append(a);})();
+(()=>{let u;try{u=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}if(u?.access?!window.PortalAccess.can('files:manage'):u?.username!=='admin 2')return;const a=document.createElement('a');a.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2-3h9v16H3Z"/><path d="M8 11h8M8 15h5"/></svg><span>Kelola File</span>';a.href="../upload/kelola-file.html";a.className="upload manage-files";document.querySelector(".toolbar")?.append(a);})();
 </script>
 <script>
   // Tambah / ubah laporan cukup lewat daftar ini
@@ -214,7 +214,7 @@
     'RATIO SELL OUT VS SELL IN (RUPIAH)': '../dashboard/Ratio%20Sell%20Out%20Sell%20In%20(Rupiah).html',
     'RATIO SELL OUT VS SELL IN (UNIT)': '../dashboard/Ratio%20Sell%20Out%20Sell%20In%20(Unit).html',
   };
-  (window.PortalAccess.restricted()&&['ethical','ib'].includes(window.PortalAccess.username())?[[window.PortalAccess.username().toUpperCase(),'Ringkasan Bagian']]:reports).filter(([,judul])=>window.PortalAccess.reports([judul]).length).forEach(([kategori, judul]) => {
+  (window.PortalAccess.configured?.()?[...reports,['Bagian','Ringkasan Bagian']]:(window.PortalAccess.restricted()&&['ethical','ib'].includes(window.PortalAccess.username())?[[window.PortalAccess.username().toUpperCase(),'Ringkasan Bagian']]:reports)).filter(([,judul])=>window.PortalAccess.reports([judul]).length).forEach(([kategori, judul]) => {
     const a = document.createElement('a');
     a.className = 'card';
     a.href = reportPages[judul] || '#'; // ganti dengan link laporan masing-masing

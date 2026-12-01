@@ -34,6 +34,7 @@ function validateTmBodTemplate($config,bool $activate=false): array {
  return $result;
 }
 function requireTmBodAdmin(mysqli $conn): void {
+ if(isset($GLOBALS['reportUserPermissions'])){assertReportPermission('dashboard:tm');return;}
  $auth=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/',$auth,$m)?$m[1]:'';$hash=hash('sha256',$token);
  $q=$conn->prepare("SELECT username FROM tm_bod_transfer_sessions WHERE token_hash=? AND expires_at>NOW() AND username='admin 1'");$q->bind_param('s',$hash);$q->execute();$row=$q->get_result()->fetch_assoc();$q->close();
  if(!$row){http_response_code(403);throw new InvalidArgumentException('Hanya admin 1 yang dapat mengelola template. Login ulang.');}

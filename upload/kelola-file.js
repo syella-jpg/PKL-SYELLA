@@ -1,6 +1,6 @@
 (() => {
  const $=id=>document.getElementById(id);let user;try{user=JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{}
- if(!user?.uploadToken||user.username!=='admin 2'){$('status').textContent='Halaman ini khusus admin 2. Silakan login ulang menggunakan akun tersebut.';$('refresh').disabled=true;$('period').disabled=true;return;}
+ if(!user?.uploadToken||(user.access?!user.access.permissions.includes('files:manage'):user.username!=='admin 2')){$('status').textContent='Akses Kelola File belum diberikan untuk akun ini.';$('refresh').disabled=true;$('period').disabled=true;return;}
  const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=upload_files_api':'../api/report.php?endpoint=upload_files_api';
  const now=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).formatToParts(new Date());
  $('period').value=now.find(p=>p.type==='year').value+'-'+now.find(p=>p.type==='month').value;
