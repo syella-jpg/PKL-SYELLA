@@ -236,6 +236,7 @@
     delete report[address].w;
    }
   }
+  if(typeof global.fillSellingInContributions==='function')global.fillSellingInContributions(workbook);
  };
  global.replaceBodKxSellInSheet=async(workbook,period)=>{
   const response=await fetch(endpoint+'&'+new URLSearchParams({period}),{cache:'no-store'});const result=await response.json();

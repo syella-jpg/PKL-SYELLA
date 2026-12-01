@@ -97,6 +97,8 @@ function saveEthicalSource(mysqli $conn,string $period,array $data): void {
     $read=$conn->prepare('SELECT payload FROM `template ethical` WHERE report_year=? FOR UPDATE');
     $year=(int)$data['year'];$read->bind_param('i',$year);$read->execute();$saved=$read->get_result()->fetch_assoc();$read->close();
     $previous=$saved?json_decode($saved['payload'],true,512,JSON_THROW_ON_ERROR):[];
+    // Older templates do not contain the promotion sheet; retain its saved values.
+    if(!array_key_exists('_promotion',$data['inputs'])&&isset($previous['_promotion']))$data['inputs']['_promotion']=$previous['_promotion'];
     $targetIncoming=$data['inputs'];if(!isset($previous['_products']))unset($targetIncoming['_products']);
     assertRawTargetPeriod($period,ethicalTargetPeriodValues($previous),ethicalTargetPeriodValues($targetIncoming));
     if($saved){
@@ -143,6 +145,7 @@ require_once __DIR__.'/ethical_product_source_template.php';
 function mergeEthicalSourceActuals(array $records,array $savedInputs): array {
     foreach($savedInputs as $saved){
         $inputs=json_decode($saved['payload'],true,512,JSON_THROW_ON_ERROR);
+        foreach($records as &$record)if((int)$record['year']===(int)$saved['report_year']&&isset($inputs['_promotion']))$record['promotion']=$inputs['_promotion'];unset($record);
         if(!isset($inputs['actual_unit'],$inputs['actual_hna']))continue;
         $summary=ethicalSourceSummary($inputs);
         foreach($records as &$record){if((int)$record['year']!==(int)$saved['report_year'])continue;

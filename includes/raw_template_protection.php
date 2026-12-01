@@ -69,13 +69,13 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
         $actual->setCellValue('A4', null);
         $actual->getProtection()->setPassword(rawTemplatePassword())->setSheet(!$january);
     }
-    if ($section === 'ETHICAL' && !$january && ($sheet = $book->getSheetByName('PRODUK NAS'))) {
+    if ($section === 'ETHICAL' && ($sheet = $book->getSheetByName('PRODUK NAS'))) {
         $sheet->getStyle($sheet->calculateWorksheetDimension())->getProtection()->setLocked('unprotected');
         foreach (locateEthicalProductTables($sheet, (int)substr($period,0,4), true, true) as $layout) {
             // Price is shared by target and realization; changes would also change target HNA.
-            $columns = [$layout['columns']['price']];
-            foreach ($layout['columns']['months'] as $metrics) foreach (['unit','hna'] as $metric) $columns[] = $metrics[$metric];
-            foreach ($layout['columns']['months'] as $month=>$metrics) if($month<$selectedMonth-1) foreach(['actual_unit','actual_hna'] as $metric)$columns[]=$metrics[$metric];
+            $columns = $january?[]:[$layout['columns']['price']];
+            if(!$january)foreach ($layout['columns']['months'] as $metrics) foreach (['unit','hna'] as $metric) $columns[] = $metrics[$metric];
+            foreach ($layout['columns']['months'] as $month=>$metrics) if($month!==$selectedMonth-1) foreach(['actual_unit','actual_hna'] as $metric)$columns[]=$metrics[$metric];
             foreach (array_unique($columns) as $column) {
                 $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column);
                 $sheet->getStyle($letter.'1:'.$letter.$sheet->getHighestRow())->getProtection()->setLocked('protected');

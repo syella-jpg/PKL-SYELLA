@@ -1273,6 +1273,19 @@
       });
     });
 
+    const promotionYear=hnaFirstYear+1,promotion=ethicalByYear.get(promotionYear)?.promotion;
+    if(Array.isArray(promotion)){
+      const values=Array.from({length:12},(_,m)=>[0,1].map(c=>typeof promotion[m]?.[c]==='number'&&Number.isFinite(promotion[m][c])?promotion[m][c]:null));
+      for(let m=0;m<12;m++){
+        const r=m+5;for(let c=0;c<2;c++){const v=values[m][c];sheet[global.XLSX.utils.encode_cell({r:r-1,c:8+c})]={t:v===null?'s':'n',v:v===null?'':v,z:'#,##0'};}
+        sheet['K'+r]={t:'n',v:values[m].reduce((sum,v)=>sum+(v??0),0),f:'SUM(I'+r+':J'+r+')',z:'#,##0'};
+      }
+      for(const [r,last]of [[17,16],[18,month+4]])for(const col of ['I','J','K']){
+        const c=col==='I'?0:col==='J'?1:null,v=values.slice(0,last-4).reduce((sum,row)=>sum+(c===null?(row[0]??0)+(row[1]??0):(row[c]??0)),0);
+        sheet[col+r]={t:'n',v,f:'SUM('+col+'5:'+col+last+')',z:'#,##0'};
+      }
+    }
+
     sheet["!merges"] = [
       { s: { r: 2, c: 2 }, e: { r: 2, c: 4 } },
       { s: { r: 2, c: 5 }, e: { r: 2, c: 7 } },
@@ -1865,9 +1878,28 @@
     global.fillMcmFoodTotals(workbook);
     global.fillMcmAchievementPercentages(workbook);
     global.fillMcmGrowth(workbook);
+    global.fillMcmContributions(workbook);
   };
 
   // Achievement for GB 1–6 and their division subtotals.
+  global.fillMcmContributions = function(workbook){
+    const sheet=workbook.Sheets.LAPORAN;if(!sheet)return;
+    const X=global.XLSX.utils,rows=X.sheet_to_json(sheet,{header:1,defval:'',raw:true}),norm=v=>String(v??'').trim().toUpperCase();
+    const start=rows.findIndex(row=>row.some(v=>norm(v).startsWith('MCM KONIMEX')));if(start<0)return;
+    const corporate=rows.findIndex((row,i)=>i>start&&norm(row[1])==='KORPORAT LOKAL (INCL. BI. NON PRODUK)')+1;if(!corporate)return;
+    let division=0;
+    const put=(r,col,denominator)=>{const a=sheet['G'+r]?.v,b=sheet['G'+denominator]?.v,valid=typeof a==='number'&&Number.isFinite(a)&&typeof b==='number'&&Number.isFinite(b)&&b!==0;
+      sheet[col+r]={...sheet[col+r],f:'G'+r+'/$G$'+denominator,t:valid?'n':'s',v:valid?a/b:'',z:'0.00%'};delete sheet[col+r].w;
+    };
+    put(corporate,'L',corporate);
+    for(let i=corporate;i<rows.length;i++){
+      const label=norm(rows[i][1]);if(label==='ETHICAL'||label==='EBITDA IB'||/^REVENUE |^MCM /.test(norm(rows[i][0])))break;
+      if(['PHARMA','HCE','FOOD'].includes(label))division=i+1;
+      if(!division||!label)continue;
+      put(i+1,'K',division);put(i+1,'L',corporate);
+    }
+  };
+
   global.fillMcmGbAchievement = function (workbook, period) {
     const utils = global.XLSX.utils, report = workbook.Sheets.LAPORAN;
     const source = workbook.Sheets[TEMPLATE_NAME];
@@ -2060,6 +2092,7 @@
     global.fillMcmCorporateIncludingPrior(workbook, 2026, true);
     global.fillMcmCorporateIncludingPrior(workbook, 2026, false, true);
     global.fillMcmCorporateIncludingRatios(workbook);
+    global.fillMcmContributions(workbook);
   };
 
   global.fillMcmEthicalRatios = function (workbook) {
@@ -2183,25 +2216,42 @@
     const merges=sheet["!merges"]||(sheet["!merges"]=[]);
     const heights=sheet["!rows"]||(sheet["!rows"]=[]);
     const put=(row,values,header=false)=>{
-      for(let c=0;c<11;c++)sheet[utils.encode_cell({r:row,c})]={t:"s",v:values[c]??"",s:{
+      for(let c=0;c<13;c++)sheet[utils.encode_cell({r:row,c})]={t:"s",v:values[c]??"",s:{
         font:{name:"Arial",sz:header?10:11,bold:header,color:{rgb:"000000"}},
         fill:{fgColor:{rgb:header?"8FC9F4":"FFFFFF"}},border,
         alignment:{horizontal:header?"center":"left",vertical:"center",wrapText:true}
       }};
     };
     sheet[utils.encode_cell({r:first,c:0})]={t:"s",v:title,s:{font:{name:"Arial",sz:16,bold:true},alignment:{horizontal:"left",vertical:"center"}}};
-    merges.push({s:{r:first,c:0},e:{r:first,c:10}});heights[first]={hpt:28};
-    put(first+1,["No","Parameter","Target "+(year-1),"","Ach Last Year ("+(year-1)+")","","Target "+year,"","Ach "+year,"% Achievement","Growth"],true);
-    put(first+2,["","","Full Year",ytd,"Full Year",ytd,"Full Year",ytd,ytd,String(year),ytd],true);
+    merges.push({s:{r:first,c:0},e:{r:first,c:12}});heights[first]={hpt:28};
+    put(first+1,["No","Parameter","Target "+(year-1),"","Ach Last Year ("+(year-1)+")","","Target "+year,"","Ach "+year,"% Achievement","Growth","Contribution",""],true);
+    put(first+2,["","","Full Year",ytd,"Full Year",ytd,"Full Year",ytd,ytd,String(year),ytd,"vs Divisi","vs Corporate"],true);
     heights[first+1]={hpt:24};heights[first+2]={hpt:24};
     for(const c of [0,1])merges.push({s:{r:first+1,c},e:{r:first+2,c}});
+    merges.push({s:{r:first+1,c:11},e:{r:first+1,c:12}});
     for(const c of [2,4,6])merges.push({s:{r:first+1,c},e:{r:first+1,c:c+1}});
     const labels=["KORPORAT (GB, ETHICAL, IB)","PHARMA","GB 1","GB 4","","HCE","GB 2","GB 3","","Biskuit","Candy","Ethical","","Ekstraksi Solonat","KODC","Toll In","","Ekspor","IB Farma","IB Food"];
     labels.forEach((label,i)=>{
       const row=first+3+i;put(row,["",label]);heights[row]={hpt:18};
       if(["KORPORAT (GB, ETHICAL, IB)","PHARMA","HCE","Ekspor"].includes(label))sheet[utils.encode_cell({r:row,c:1})].s.font.bold=true;
     });
-    sheet["!ref"]=utils.encode_range({s:range.s,e:{r:first+2+labels.length,c:Math.max(range.e.c,10)}});
+    sheet["!ref"]=utils.encode_range({s:range.s,e:{r:first+2+labels.length,c:Math.max(range.e.c,12)}});
+  };
+
+  global.fillSellingInContributions=function(workbook){
+    const sheet=workbook.Sheets.LAPORAN;if(!sheet)return;
+    const X=global.XLSX.utils,rows=X.sheet_to_json(sheet,{header:1,defval:'',raw:true}),norm=v=>String(v??'').trim().toUpperCase();
+    const start=rows.findIndex(row=>norm(row[0]).startsWith('REVENUE KONIMEX (SELLING IN)'));if(start<0)return;
+    const selected=[];for(let i=start+3;i<rows.length;i++){if(norm(rows[i][0])&&!/^\d+$/.test(norm(rows[i][0])))break;if(norm(rows[i][1]))selected.push(i+1);}
+    const byLabel=new Map(selected.map(r=>[norm(sheet['B'+r]?.v),r])),corporate=byLabel.get('KORPORAT (GB, ETHICAL, IB)');if(!corporate)return;
+    const put=(r,column,denominator,absolute=true)=>{if(!denominator)return;const a=sheet['I'+r]?.v,b=sheet['I'+denominator]?.v,valid=typeof a==='number'&&Number.isFinite(a)&&typeof b==='number'&&Number.isFinite(b)&&b!==0;sheet[column+r]={...sheet[column+r],s:sheet[column+r]?.s||sheet['K'+r]?.s,f:'I'+r+'/'+(absolute?'$I$':'I')+denominator,t:valid?'n':'s',v:valid?a/b:'',z:'0.00%'};delete sheet[column+r].w;};
+    for(const r of selected){
+      const label=norm(sheet['B'+r]?.v);
+      const group=['PHARMA','GB 1','GB 4'].includes(label)?'PHARMA':['HCE','GB 2','GB 3'].includes(label)?'HCE':label==='IB FARMA'||label==='IB FOOD'?'EKSPOR':null;
+      if(group)put(r,'L',byLabel.get(group));
+      else if(['BISKUIT','CANDY','ETHICAL','EKSTRAKSI SOLONAT','KODC','TOLL IN','EKSPOR'].includes(label))put(r,'L',r,false);
+      if(!['EKSTRAKSI SOLONAT','KODC','TOLL IN'].includes(label))put(r,'M',corporate);
+    }
   };
 
   global.appendRatioBiayaReportTable = function (workbook, period) {
@@ -3312,7 +3362,11 @@
     };
     for(const [label,r]of rows){
       divide("L"+r,"I"+r,"K"+r);
-      const parent=parents[label];if(parent&&rows.has(parent))divide("M"+r,"E"+r,"$E$"+rows.get(parent));
+      const parent=parents[label];if(parent&&rows.has(parent)){
+        const denominator=(parent==='UPB (000) KONIMEX'?'$E$':'E')+rows.get(parent);
+        divide('M'+r,'E'+r,denominator);
+        sheet['M'+r].f='E'+r+'/'+denominator;
+      }
     }
   };
 
@@ -3572,6 +3626,33 @@
         write(row,column,value,"G"+r+"/"+denominator+r+(growth?"-1":""),true);
       }
     }
+    global.fillUnitSellInContributions(workbook);
+  };
+
+  global.fillUnitSellInContributions=function(workbook){
+    const sheet=workbook.Sheets.LAPORAN;if(!sheet)return;
+    const X=global.XLSX.utils,rows=X.sheet_to_json(sheet,{header:1,defval:'',raw:true}),norm=v=>String(v??'').trim().toUpperCase();
+    const start=rows.findIndex(row=>norm(row[0])==='REVENUE KONIMEX (UNIT) – SELL IN');if(start<0)return;
+    const selected=[];for(let i=start+3;i<rows.length;i++){if(norm(rows[i][0])&&!/^\d+$/.test(norm(rows[i][0])))break;if(norm(rows[i][1]))selected.push(i+1);}
+    const byLabel=new Map(selected.map(r=>[norm(sheet['B'+r]?.v),r])),corporate=byLabel.get('CORPORATE');if(!corporate)return;
+    const put=(r,column,denominator)=>{if(!denominator)return;const a=sheet['G'+r]?.v,b=sheet['G'+denominator]?.v,valid=typeof a==='number'&&Number.isFinite(a)&&typeof b==='number'&&Number.isFinite(b)&&b!==0;sheet[column+r]={...sheet[column+r],f:'G'+r+'/$G$'+denominator,t:valid?'n':'s',v:valid?a/b:'',z:'0.00%'};delete sheet[column+r].w;};
+    for(const r of selected){const label=norm(sheet['B'+r]?.v),division=['PHARMA','GB 1','GB 4'].includes(label)?'PHARMA':['HCE','GB 2','GB 3'].includes(label)?'HCE':['FOOD','GB 5','GB 6'].includes(label)?'FOOD':['ETHICAL','INTERNATIONAL BUSINESS'].includes(label)?label:null;
+      if(division)put(r,'K',byLabel.get(division));
+      if(label==='CORPORATE'||division)put(r,'L',corporate);
+    }
+  };
+
+  global.fillUnitSellOutContributions=function(workbook){
+    const sheet=workbook.Sheets.LAPORAN;if(!sheet)return;
+    const X=global.XLSX.utils,rows=X.sheet_to_json(sheet,{header:1,defval:'',raw:true}),norm=v=>String(v??'').trim().toUpperCase();
+    const start=rows.findIndex(row=>norm(row[0])==='REVENUE KONIMEX (UNIT) – SELL OUT');if(start<0)return;
+    const selected=[];for(let i=start+3;i<rows.length;i++){if(norm(rows[i][0])&&!/^\d+$/.test(norm(rows[i][0])))break;if(norm(rows[i][1]))selected.push(i+1);}
+    const byLabel=new Map(selected.map(r=>[norm(sheet['B'+r]?.v),r])),corporate=byLabel.get('CORPORATE');if(!corporate)return;
+    const put=(r,column,denominator)=>{if(!denominator)return;const a=sheet['G'+r]?.v,b=sheet['G'+denominator]?.v,valid=typeof a==='number'&&Number.isFinite(a)&&typeof b==='number'&&Number.isFinite(b)&&b!==0;sheet[column+r]={...sheet[column+r],f:'G'+r+'/$G$'+denominator,t:valid?'n':'s',v:valid?a/b:'',z:'0.00%'};delete sheet[column+r].w;};
+    for(const r of selected){const label=norm(sheet['B'+r]?.v),division=['PHARMA','GB 1','GB 4'].includes(label)?'PHARMA':['HCE','GB 2','GB 3'].includes(label)?'HCE':['FOOD','GB 5','GB 6'].includes(label)?'FOOD':['ETHICAL','INTERNATIONAL BUSINESS'].includes(label)?label:null;
+      if(division)put(r,'K',byLabel.get(division));
+      if(label==='CORPORATE'||division)put(r,'L',corporate);
+    }
   };
 
   global.fillUnitSellOutReportRatios = function (workbook) {
@@ -3598,6 +3679,7 @@
         sheet[address]=cell;
       }
     }
+    global.fillUnitSellOutContributions(workbook);
   };
 
   global.fillUnitSellOutReportTargets = function (workbook, period) {
@@ -3736,6 +3818,27 @@
     }
   };
 
+  global.fillReportRevenueContributions = function(workbook){
+    const sheet=workbook.Sheets.LAPORAN;if(!sheet)return;
+    const X=global.XLSX.utils,range=X.decode_range(sheet['!ref']||'A1:N1'),norm=v=>String(v??'').trim().toUpperCase();
+    let corporate=0,division=0,started=false;
+    const divisions=new Set(['PHARMA','HCE','FOOD','INTERNATIONAL BUSINESS','ETHICAL']);
+    const put=(row,column,denominator)=>{
+      const actual=sheet['I'+row]?.v,total=sheet['I'+denominator]?.v,valid=typeof actual==='number'&&Number.isFinite(actual)&&typeof total==='number'&&Number.isFinite(total)&&total!==0;
+      const address=column+row;sheet[address]={...sheet[address],f:'I'+row+'/$I$'+denominator,t:valid?'n':'s',v:valid?actual/total:'',z:'0.0%'};delete sheet[address].w;
+    };
+    for(let row=1;row<=range.e.r+1;row++){
+      const label=norm(sheet['B'+row]?.v);
+      if(label==='CORPORATE'){corporate=row;started=true;}
+      if(!started)continue;
+      if(label==='MTM'||/^MCM |^REVENUE /.test(norm(sheet['A'+row]?.v)))break;
+      if(!label)continue;
+      if(divisions.has(label))division=row;
+      if(corporate)put(row,'N',corporate);
+      if(division)put(row,'M',division);
+    }
+  };
+
   global.fillReportGrowth = function (workbook) {
     const report = workbook.Sheets.LAPORAN;
     if (!report) throw new Error("Sheet LAPORAN tidak ditemukan.");
@@ -3753,6 +3856,7 @@
       };
       delete report[address].w;
     }
+    global.fillReportRevenueContributions(workbook);
   };
 
   global.fillReportAchievementPercentages = function (workbook) {

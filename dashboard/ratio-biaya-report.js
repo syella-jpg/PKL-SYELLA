@@ -38,6 +38,11 @@
     delete report[address].w;
    }
   }
+  if(budget&&destinations.has('ETHICAL')){
+   const address=utils.encode_cell({r:destinations.get('ETHICAL'),c:5}),base=source.Q27?.v,promotion=workbook.Sheets.ETHICAL?.J14?.v;
+   const numeric=v=>typeof v==='number'&&Number.isFinite(v),valid=numeric(base)||numeric(promotion);
+   report[address]={...(report[address]||{}),t:valid?'n':'s',v:valid?(numeric(base)?base:0)+(numeric(promotion)?promotion:0)/1000:'',f:"'BOD MNJ'!Q27+ETHICAL!J14/1000",z:'#,##0'};delete report[address].w;
+  }
   const cmRow=destinations.get('BIAYA CM');
   if(cmRow!==undefined){
    const nonProduct=raw.findIndex((row,r)=>row.some(v=>norm(v).startsWith('BIAYA NON PRODUCT'))&&norm(raw[r+1]?.[1])===String(prior));

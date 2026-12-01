@@ -42,6 +42,8 @@ for(const [period,fullLabel]of [['2026-10','TOTAL'],['2027-02','FULL YEAR'],['20
  assert.equal(report['E'+gb].f,`'UNIT'!R${targetFrom}`);assert.equal(report['F'+gb].f,`'UNIT'!H${targetFrom}`);
  assert.equal(report['C'+gb].f,`'UNIT'!R${from}`);assert.equal(report['D'+gb].f,`'UNIT'!H${from}`);
  const pharma=rows.get('PHARMA')+1;assert.equal(report['G'+pharma].f,`G${rows.get('GB 1')+1}+G${rows.get('GB 4')+1}`);
+ // Contribution K/L is now intentionally filled; dedicated tests verify these formulas.
+ for(const r of rows.values())for(const col of ['K','L'])allowed.add(col+(r+1));
  for(const [address,cell]of Object.entries(before))if(!allowed.has(address))assert.equal(JSON.stringify(report[address]),JSON.stringify(cell),'Unrelated data/style changed: '+address);
  assert.equal(JSON.stringify(source),sourceBefore);
  for(const bookType of ['xlsx','ods']){

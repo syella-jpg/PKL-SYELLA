@@ -40,10 +40,11 @@ function uploadEndpointScope(string $endpoint,array $data): ?array {
     uploadValidateScope($section,(string)$period);return [$section,(string)$period];
 }
 function uploadIsAnnual(string $section): bool {
-    return in_array($section,['ETHICAL','TARGET UNIT SELL OUT','TARGET REVENUE','REVENUE VERSI EDP MNJ Target'],true);
+    return in_array($section,['TARGET UNIT SELL OUT','TARGET REVENUE','REVENUE VERSI EDP MNJ Target'],true);
 }
 function uploadMetadataPredicate(string $section,string $table,array $columns,string $period): ?array {
     $year=substr($period,0,4);
+    if($section==='ETHICAL'&&in_array('source_period',$columns,true))return ['source_period=?','s',[$period]];
     if(uploadIsAnnual($section)){
         foreach(['report_year','periode_tahun'] as $column)if(in_array($column,$columns,true))return ['`'.$column.'`=?','s',[$year]];
         if($table==='target_revenue'&&in_array('product',$columns,true))return ['product LIKE ?','s',[$year.' | %']];

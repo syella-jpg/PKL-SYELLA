@@ -38,6 +38,7 @@ function ethicalActualPeriodValues(array $inputs): array
             }
         }
     }else foreach(['actual_unit','actual_hna'] as $metric)foreach($inputs[$metric]??[] as $kind=>$values)$out[$kind.':'.$metric]=$values;
+    if(isset($inputs['_promotion']))foreach([0=>'non_mpp',1=>'mpp'] as $column=>$name)$out['promotion:'.$name]=array_map(static fn($row)=>$row[$column]??null,$inputs['_promotion']);
     return $out;
 }
 
@@ -68,6 +69,8 @@ function biayaTargetPeriodValues(array $rows,bool $stored=false): array {
     return biayaActualPeriodValues($rows,$stored);
 }
 function ethicalTargetPeriodValues(array $inputs): array {
+    // Promotion is monthly actual input, never an annual product target.
+    unset($inputs['_promotion']);
     if(isset($inputs['_products']))foreach($inputs['_products'] as &$products)foreach($products as &$p){$p['actual_unit']=$p['unit']??[];$p['actual_hna']=$p['hna']??[];}unset($products,$p);
     $inputs['actual_unit']=$inputs['unit']??[];$inputs['actual_hna']=$inputs['hna']??[];
     return ethicalActualPeriodValues($inputs);

@@ -55,7 +55,7 @@ function buildEthicalSourceTemplate(string $period,array $capacities=[]): \PhpOf
         for($r=$block['first'];$r<=$block['last'];$r++)for($m=0;$m<12;$m++)foreach([0,2] as $offset){$unit=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(5+$m*4+$offset);$s->setCellValue([6+$m*4+$offset,$r],'=D'.$r.'*'.$unit.$r);$s->getStyle(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(6+$m*4+$offset).$r)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFEAF1FF');}
     }
     $s->setCellValue('A3','Isi nama produk, Kategori, HNA produk, dan UNIT bulanan. HNA bulanan = HNA produk × UNIT.');$s->freezePane('E10');$s->setSelectedCell('B10');
-    require_once __DIR__.'/ethical_conclusion.php';refreshEthicalConclusion($book,$period);return $book;
+    require_once __DIR__.'/ethical_conclusion.php';refreshEthicalConclusion($book,$period);require_once __DIR__.'/ethical_promotion_template.php';addEthicalPromotionSheet($book,$period);return $book;
 }
 function parseEthicalProductSource(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $period): array {
     $year=(int)substr($period,0,4);if((int)$book->getSheetByName('_TEMPLATE')->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template ETHICAL berbeda dari periode upload.');
@@ -79,6 +79,7 @@ function parseEthicalProductSource(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,s
             $products[$kind][]=$row;$any=$any||$has;
         }
     }
+    require_once __DIR__.'/ethical_promotion_template.php';$promotion=readEthicalPromotionSheet($book,$period);if($promotion!==null){$inputs['_promotion']=$promotion;foreach($promotion as $row)foreach($row as $v)if($v!==null)$any=true;}
     if(!$any)throw new InvalidArgumentException('Template ETHICAL masih kosong. Isi minimal satu nilai TARGET atau REAL UNIT/HNA.');
     $inputs['_products']=$products;return ['year'=>$year,'inputs'=>$inputs,'summary'=>ethicalSourceSummary($inputs)];
 }
@@ -93,7 +94,7 @@ function buildEthicalSourceWithHistory(string $period,?array $record): \PhpOffic
         if(count($products)>$b['last']-$b['first']+1)throw new RuntimeException('Jumlah produk ETHICAL tersimpan melebihi kapasitas kelompok '.$kind.'.');
         foreach($products as $i=>$p){$r=$b['first']+$i;$s->setCellValueExplicit([$b['columns']['name'],$r],$p['name'],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);$s->setCellValueExplicit([$b['columns']['category'],$r],$p['category']??'',\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);if(isset($p['price']))$s->setCellValue([$b['columns']['price'],$r],$p['price']);foreach(['unit'=>0,'hna'=>1,'actual_unit'=>2,'actual_hna'=>3] as $metric=>$offset)foreach(($p[$metric]??array_fill(0,12,null)) as $m=>$v)if($v!==null&&($offset%2===0||!isset($p['price'])))$s->setCellValue([$b['columns']['months'][$m][$metric],$r],(float)$v);}
     }
-    refreshEthicalConclusion($book,$period);return $book;
+    refreshEthicalConclusion($book,$period);addEthicalPromotionSheet($book,$period,$inputs['_promotion']??[]);return $book;
 }
 
 require_once __DIR__.'/ethical_product_layout.php';

@@ -12,9 +12,11 @@ for(const period of ['2026-10','2027-02']){
  for(const [label,r]of rows){
   assert.equal(sheet['L'+r].v,1.5);assert.equal(sheet['L'+r].z,'0.00%');
   if(label==='RUSAK PRODUKSI NON BARANG JADI')continue;
-  assert.equal(sheet['M'+r].v,1);assert.equal(sheet['M'+r].z,'0.00%');assert.match(sheet['M'+r].f,/\$E\$/);
+  assert.equal(sheet['M'+r].v,1);assert.equal(sheet['M'+r].z,'0.00%');assert.match(sheet['M'+r].f,/^E\d+\/\$?E\$?\d+$/);
  }
- const farm=rows.get('FARMASI'),bj=rows.get('BARANG JADI');assert.ok(sheet['M'+farm].f.includes('$E$'+bj));
+ const farm=rows.get('FARMASI'),bj=rows.get('BARANG JADI');
+ const parents={'UPB (000) KONIMEX':'UPB (000) KONIMEX','BARANG JADI':'UPB (000) KONIMEX','FARMASI':'BARANG JADI','SOBISCO':'BARANG JADI','CANDY':'BARANG JADI','BAHAN BAKU':'UPB (000) KONIMEX','BB FM':'BAHAN BAKU','BB FD':'BAHAN BAKU','KEMASAN':'UPB (000) KONIMEX','BK FM':'KEMASAN','BK FD':'KEMASAN','WIP':'UPB (000) KONIMEX','WIP FM':'WIP','WIP FD':'WIP'};
+ for(const [label,parent]of Object.entries(parents)){const r=rows.get(label);assert.equal(sheet['M'+r].f,'E'+r+'/'+(parent==='UPB (000) KONIMEX'?'$E$':'E')+rows.get(parent));}assert.ok(sheet['M'+farm].f.includes('/E'+bj));
  sheet['K'+farm].v=0;sheet['E'+bj].v=0;ctx.window.fillUpbKonimexAchievementContribution(book);assert.equal(sheet['L'+farm].v,'');assert.equal(sheet['M'+farm].v,'');assert.ok(sheet['L'+farm].f);
  for(const [a,c]of Object.entries(before))if(!/^[LM]\d+$/.test(a)&&a!=='E'+bj&&a!=='K'+farm)assert.equal(JSON.stringify(sheet[a]),JSON.stringify(c));
  for(const type of ['xlsx','ods']){
