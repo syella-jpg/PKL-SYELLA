@@ -107,3 +107,14 @@ function parseMtmWorkbook(Spreadsheet $spreadsheet): array
     if (!$hasValue) throw new InvalidArgumentException('Template MTM masih kosong. Isi minimal satu nilai Target atau Aktual sebelum upload.');
     return $mtmData;
 }
+
+/** Rolling targets keep historical months fixed; selected and future months remain editable. */
+function assertMtmRollingPeriod(string $period,array $saved,array $incoming): void {
+ $old=[];foreach($saved as $r)if(($r['value_type']??'')==='ROLLING'&&(int)$r['month_number']>=1)$old[$r['metric_code']][(int)$r['month_number']]=$r['amount'];
+ if(!$old)return;
+ $selected=(int)substr($period,5,2);
+ foreach(array_unique(array_merge(array_keys($old),array_keys($incoming))) as $metric)for($month=1;$month<$selected;$month++){
+  $before=$old[$metric][$month]??null;$after=$incoming[$metric]['ROLLING'][$month]??null;
+  if(abs((float)($before??0)-(float)($after??0))>0.000001)throw new InvalidArgumentException('UPLOAD DITOLAK! Target rolling bulan '.substr($period,0,4).'-'.str_pad((string)$month,2,'0',STR_PAD_LEFT).' terkunci. Gunakan template periode bulan tersebut untuk mengubahnya.');
+ }
+}

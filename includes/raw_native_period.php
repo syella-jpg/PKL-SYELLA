@@ -71,7 +71,7 @@ function assertRawNativePeriod(string $period,string $before,string $after): voi
 
 }
 function guardStoredNativePeriod($db,string $table,string $period,string $bytes): void {
-    $allowed=['upb bj kx','upb distr','upb non bj','bod bi opr sdm','bod_jml_sdm_input','service_level_input','BOD MNJ','mnj_input_files','mtm_appendix_uploads'];
+    $allowed=['upb bj kx','upb distr','upb non bj','bod bi opr sdm','bod_jml_sdm_input','service_level_input','BOD MNJ','mnj_input_files'];
     if(!in_array($table,$allowed,true))throw new LogicException('Sumber penguncian tidak dikenal.');
     $first=substr($period,0,4).'-01';
     $q=$db->prepare('SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1');$q->bind_param('ss',$first,$period);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();

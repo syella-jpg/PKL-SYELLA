@@ -390,25 +390,13 @@ foreach ($workbookSheetNames as $sheetName) {
                 'NEW_PRODUCT' => ['TARGET' => array_fill(0, 12, null), 'ACTUAL' => array_fill(0, 12, null)],
             ];
             $foundData = false;
-            $query = $conn->prepare("SELECT report_period, metric_code, value_type, month_number, amount FROM mtm_monthly_values WHERE report_period LIKE CONCAT(?, '-%') ORDER BY report_period DESC, month_number ASC");
-            if (!$query) return ['amounts' => $amounts, 'found' => false];
-            $yearString = (string)$sourceYear;
-            $query->bind_param('s', $yearString);
-            if ($query->execute()) {
-                $result = $query->get_result();
-                $sourcePeriod = null;
-                while ($result && ($record = $result->fetch_assoc())) {
-                    if ($sourcePeriod === null) $sourcePeriod = $record['report_period'];
-                    if ($record['report_period'] !== $sourcePeriod) break;
-                    $foundData = true;
-                    $metric = strtoupper((string)$record['metric_code']);
-                    $type = strtoupper((string)$record['value_type']);
-                    $monthIndex = (int)$record['month_number'] - 1;
-                    if (!isset($amounts[$metric][$type]) || $monthIndex < 0 || $monthIndex > 11) continue;
-                    $amounts[$metric][$type][$monthIndex] = $record['amount'] === null ? null : (float)$record['amount'];
-                }
+            require_once __DIR__.'/../includes/mtm_store.php';
+            foreach(mtmStoreRows($conn,$sourceYear.'-01',$sourceYear.'-12') as $record){
+                $metric=$record['metric_code'];$type=$record['value_type'];$monthIndex=(int)$record['month_number']-1;
+                if(!isset($amounts[$metric][$type])||$monthIndex<0||$monthIndex>11)continue;
+                $amounts[$metric][$type][$monthIndex]=$record['amount']===null?null:(float)$record['amount'];
+                if($record['amount']!==null)$foundData=true;
             }
-            $query->close();
             return ['amounts' => $amounts, 'found' => $foundData];
         };
         $currentMtmSnapshot = $loadMtmAmounts($periodYear);
@@ -553,6 +541,8 @@ foreach ($workbookSheetNames as $sheetName) {
         $lastTemplateRow = max(array_keys($mtmCellsByRow)) + 1;
         $writeMtmBlock($currentSections, $previousPeriodHeader ?? $lastTemplateRow, $currentValuesBySection, $currentMtmSnapshot['found'], false);
         $writeMtmBlock($previousSections, $lastTemplateRow, $previousValuesBySection, $previousMtmSnapshot['found'], true);
+        require_once __DIR__.'/../includes/mtm_gb_full_year.php';
+        fillMtmReportGbTables($mtmSheet,$period,mtmStoreRows($conn,($periodYear-1).'-01',($periodYear-1).'-12'),mtmStoreRows($conn,$periodYear.'-01',$period));
         $mtmSheet->setTitle($sheetName);
         $output->addExternalSheet($mtmSheet);
         continue;

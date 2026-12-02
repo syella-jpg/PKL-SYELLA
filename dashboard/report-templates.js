@@ -995,6 +995,40 @@
       .sort((a, b) => Number(b.year) - Number(a.year));
     return selected;
   };
+  global.fillMtmReportGbTables = function (sheet, period, previousRows = [], currentRows = []) {
+    const year = Number(period.slice(0, 4)), month = Number(period.slice(5, 7));
+    const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const address = (r,c) => global.XLSX.utils.encode_cell({r:r-1,c:c-1});
+    const draw = (sourceYear, offset, fy, records) => {
+      const last = fy ? 5 : 6, budget = fy ? 4 : 5;
+      const col = n => global.XLSX.utils.encode_col(n+offset-1);
+      const ytd = 'YTD '+months[month-1]+' '+String(sourceYear).slice(-2);
+      const headers = fy ? {1:'Y'+sourceYear,2:'FY '+sourceYear,4:'Budget Spending'} : {1:'Y'+sourceYear,2:ytd+' (Excl. Festive)',4:ytd+' (INC. FESTIVE)',5:'Budget Spending'};
+      const put = (r,c,value,formula=false) => {
+        const at=address(r,c+offset), style=sheet[address(3,1)]?.s;
+        const cell={t:typeof value==='number'?'n':'s',v:value,z:r>29&&c>1?(c===last?'0.00%':'#,##0'):undefined};
+        if(r<30&&style)cell.s=style;
+        if(formula){cell.t='n';cell.f=value;cell.v=0;}
+        sheet[at]=cell;
+      };
+      for(let r=28;r<=36;r++)for(let c=1;c<=last;c++)put(r,c,'');
+      Object.entries(headers).forEach(([c,v])=>put(28,Number(c),v));
+      const sub=fy?['MTM','IDR (000)','QTY','IDR (000)','%']:['MTM','IDR (000)','QTY','IDR (000)','IDR (000)','%'];
+      sub.forEach((v,c)=>put(29,c+1,v));
+      const byGb=new Map();
+      for(const row of records){const match=/^(GBFY|GBYTD)_([1-6])$/.exec(row.metric_code||'');if(!match)continue;const key=Number(match[2]);if(!byGb.has(key))byGb.set(key,{});byGb.get(key)[row.value_type]=row.amount;}
+      for(let gb=1;gb<=6;gb++){
+        const r=gb+29,values=byGb.get(gb)||{};put(r,1,'GB '+gb);
+        const types=fy?['IDR','QTY','BUDGET']:['EXCL','QTY','INCL','BUDGET'];
+        types.forEach((type,i)=>{const v=values[type]??(fy&&type==='IDR'?values.EXCL:null);if(v!==null&&v!==undefined)put(r,i+2,Number(v));});
+        put(r,last,col(budget)+r+'/'+col(2)+r,true);
+      }
+      put(36,1,'Grand Total');for(let c=2;c<last;c++)put(36,c,'SUM('+col(c)+'30:'+col(c)+'35)',true);
+      put(36,last,col(budget)+'36/'+col(2)+'36',true);
+    };
+    draw(year-1,0,true,previousRows);draw(year,6,year===2025,currentRows);
+    const range=global.XLSX.utils.decode_range(sheet['!ref']||'A1');range.e.r=Math.max(range.e.r,35);range.e.c=Math.max(range.e.c,11);sheet['!ref']=global.XLSX.utils.encode_range(range);
+  };
   global.replaceMtmTemplateSheet = async function (workbook, period) {
     const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(period || ""));
     if (!match) throw new Error("Periode unduhan MTM tidak valid.");
@@ -1006,6 +1040,7 @@
     const sourceBook = readStaticReportLayout("MTM",bytes, { type: "array", cellStyles: true });
     const sourceSheet = sourceBook.Sheets[sourceBook.SheetNames[0]];
     if (!sourceSheet) throw new Error("Sheet MTM tidak ditemukan pada template.");
+    const gbSnapshots = new Map();
     const fetchYearMtm = async (sourceYear) => {
       const sourcePeriod = sourceYear === year ? period : sourceYear + "-12";
       const endpoint = new URL("mtm_api.php?" + new URLSearchParams({year:String(sourceYear),period:sourcePeriod}), apiBase).href;
@@ -1014,6 +1049,7 @@
       if (!response.ok || !payload || payload.success !== true) {
         throw new Error(payload && payload.message ? payload.message : "Data MTM gagal dibaca dari database.");
       }
+      gbSnapshots.set(sourceYear, payload.gb || []);
       return payload.data;
     };
     const [uploadedMtm, uploadedPreviousMtm] = await Promise.all([
@@ -1213,6 +1249,7 @@
     const existingIndex = workbook.SheetNames.indexOf("MTM");
     if (existingIndex < 0) global.XLSX.utils.book_append_sheet(workbook, sourceSheet, "MTM");
     else workbook.Sheets.MTM = sourceSheet;
+    global.fillMtmReportGbTables(sourceSheet,period,gbSnapshots.get(year-1)||[],gbSnapshots.get(year)||[]);
     await global.replaceMtmAppendices(workbook, period);
   };
   global.replaceEthicalTemplateSheet = async function (workbook, period, hjpData) {

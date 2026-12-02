@@ -7,7 +7,7 @@ function chartStatusCatalog(): array {
   'unit_target'=>['label'=>'TARGET UNIT SELL OUT','tables'=>['target unit sell out'],'annual'=>true],
   'ethical'=>['label'=>'ETHICAL','tables'=>['template ethical','ETHICAL'],'policy'=>'latest'],
   'ib'=>['label'=>'IB','tables'=>['revenue_ibfm'],'policy'=>'before_or_after'],
-  'mtm'=>['label'=>'MTM','tables'=>['mtm_monthly_values'],'policy'=>'before_or_after'],
+  'mtm'=>['label'=>'MTM','tables'=>['MTM'],'policy'=>'before'],
   'biaya'=>['label'=>'BIAYA','tables'=>['biaya_uploads'],'policy'=>'latest'],
   'bod_mnj'=>['label'=>'BOD MNJ','tables'=>['BOD MNJ','bod_mnj_files'],'policy'=>'latest'],
   'bod_kx'=>['label'=>'BOD KX Sell In','tables'=>['bod_kx_sell_in_monthly'],'policy'=>'exact'],
@@ -76,6 +76,7 @@ function chartStatusAvailable($db,array $spec,string $year): array {
  foreach($spec['tables'] as $table){
   $columns=chartStatusRows($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$names=array_map(static fn($r)=>strtolower((string)(array_values($r)[0]??'')),$columns);
   $scope=chartStatusGbPredicate($table,$names,$spec);if($scope===null){continue;}
+  if($table==='MTM')$scope.=" AND filename IS NOT NULL AND base64 IS NOT NULL AND payload IS NOT NULL";
   $column=in_array('source_period',$names,true)?'source_period':(in_array('report_period',$names,true)?'report_period':null);
   if($column){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$column.'` AS source_period FROM `'.$table.'` WHERE `'.$column.'` BETWEEN ? AND ?'.$scope,'ss',[!empty($spec['cross_year'])?'2000-01':$year.'-01',$year.'-12']);foreach($rows as $r)if(preg_match(!empty($spec['cross_year'])?'/^20\d{2}-(0[1-9]|1[0-2])$/D':'/^'.$year.'-(0[1-9]|1[0-2])$/D',(string)$r['source_period']))$periods[]=$r['source_period'];}
   else{

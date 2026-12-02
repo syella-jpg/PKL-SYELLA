@@ -79,7 +79,7 @@ try {
         'Revenue Konimex Selling Out' => 'revenue_selling_out',
         'REVENUE VERSI EDP MNJ' => 'revenue_edp_mnj',
         'Revenue Konimex Selling In' => 'revenue_selling_in',
-        'MTM' => 'mtm_monthly_values',
+        'MTM' => 'MTM',
         'ETHICAL' => 'ETHICAL',
     ];
     if (!isset($reportTables[$divisi])) {
@@ -163,18 +163,7 @@ try {
         }
     }
 
-    if ($divisi === 'MTM' && !$conn->query("CREATE TABLE IF NOT EXISTS `mtm_monthly_values` (
-        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-        report_period CHAR(7) NOT NULL,
-        metric_code VARCHAR(24) NOT NULL,
-        value_type VARCHAR(8) NOT NULL,
-        month_number TINYINT UNSIGNED NOT NULL,
-        amount DECIMAL(20,2) NULL,
-        UNIQUE KEY uq_mtm_period_metric_type_month (report_period, metric_code, value_type, month_number),
-        KEY idx_mtm_period_metric (report_period, metric_code)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")) {
-        throw new Exception('Gagal menyiapkan tabel MTM: ' . $conn->error);
-    }
+    if($divisi==='MTM'){require_once __DIR__.'/../includes/mtm_store.php';ensureMtmStore($conn);}
 
     if ($divisi === 'ETHICAL') {
         $createEthicalTable = "CREATE TABLE IF NOT EXISTS `ETHICAL` (
@@ -340,39 +329,22 @@ try {
         $spreadsheet = IOFactory::load($file);
         validateReportInputTemplate($spreadsheet, 'MTM', $period);
         $mtmData = parseMtmWorkbook($spreadsheet);
+        require_once __DIR__.'/../includes/mtm_gb_full_year.php';
+        $gbFullYear=readMtmGbFullYear($spreadsheet,$period);
         require_once __DIR__.'/../includes/raw_actual_period.php';
-        $first=substr($period,0,4).'-01';$read=$conn->prepare("SELECT metric_code,month_number,amount FROM mtm_monthly_values WHERE report_period=(SELECT MAX(report_period) FROM mtm_monthly_values WHERE report_period BETWEEN ? AND ? AND value_type='ACTUAL') AND value_type='ACTUAL'");
-        $read->bind_param('ss',$first,$period);$read->execute();$old=[];foreach($read->get_result()->fetch_all(MYSQLI_ASSOC) as $r)$old[$r['metric_code']][(int)$r['month_number']-1]=$r['amount'];$read->close();
+        $saved=mtmStoreRows($conn,substr($period,0,4).'-01',$period);$old=[];foreach($saved as $r)if($r['value_type']==='ACTUAL')$old[$r['metric_code']][(int)$r['month_number']-1]=$r['amount'];
+        assertMtmGbJanuary($period,$saved,$gbFullYear);
         $new=[];foreach($mtmData as $metric=>$types)foreach($types['ACTUAL']??[] as $m=>$v)$new[$metric][(int)$m-1]=$v;
-        $targetRead=$conn->prepare("SELECT metric_code,value_type,month_number,amount FROM mtm_monthly_values WHERE report_period=(SELECT MAX(report_period) FROM mtm_monthly_values WHERE report_period BETWEEN ? AND ?) AND value_type IN ('TARGET','ROLLING')");
-        $targetRead->bind_param('ss',$first,$period);$targetRead->execute();$oldTargets=[];
-        foreach($targetRead->get_result()->fetch_all(MYSQLI_ASSOC) as $r)$oldTargets[$r['metric_code'].':'.$r['value_type']][(int)$r['month_number']-1]=$r['amount'];$targetRead->close();$newTargets=[];
-        foreach($mtmData as $metric=>$types)foreach(['TARGET','ROLLING'] as $type)foreach($types[$type]??[] as $m=>$v)$newTargets[$metric.':'.$type][(int)$m-1]=$v;
+        $oldTargets=[];$newTargets=[];foreach($saved as $r)if($r['value_type']==='TARGET')$oldTargets[$r['metric_code'].':'.$r['value_type']][(int)$r['month_number']-1]=$r['amount'];
+        foreach($mtmData as $metric=>$types)foreach(['TARGET'] as $type)foreach($types[$type]??[] as $m=>$v)$newTargets[$metric.':'.$type][(int)$m-1]=$v;
         assertRawTargetPeriod($period,$oldTargets,$newTargets);
+        assertMtmRollingPeriod($period,$saved,$mtmData);
         assertRawActualPeriod($period,$old,$new);
 
         $conn->begin_transaction();
-        $delete = $conn->prepare('DELETE FROM mtm_monthly_values WHERE report_period = ? AND metric_code <> \'APPENDIX\'');
-        if (!$delete) throw new Exception('Gagal menyiapkan penggantian data MTM: ' . $conn->error);
-        $delete->bind_param('s', $period);
-        if (!$delete->execute()) throw new Exception('Data MTM lama gagal diganti: ' . $delete->error);
-        $delete->close();
-
-        $insert = $conn->prepare('INSERT INTO mtm_monthly_values (report_period, metric_code, value_type, month_number, amount) VALUES (?, ?, ?, ?, ?)');
-        if (!$insert) throw new Exception('Gagal menyiapkan penyimpanan data MTM: ' . $conn->error);
-        $inserted = 0;
-        foreach ($mtmData as $metric => $types) {
-            foreach ($types as $valueType => $amounts) {
-                foreach ($amounts as $monthNumber => $amount) {
-                    $month = (int)$monthNumber;
-                    $insert->bind_param('sssid', $period, $metric, $valueType, $month, $amount);
-                    if (!$insert->execute()) throw new Exception('Gagal menyimpan data MTM ' . $metric . ' bulan ' . $month . ': ' . $insert->error);
-                    $inserted++;
-                }
-            }
-        }
-        $insert->close();
-        $conn->commit();
+        $records=mtmFlatten($mtmData,$gbFullYear);
+        saveMtmFile($conn,$period,basename($_FILES['file']['name']??'MTM.xlsx'),file_get_contents($file),$records);
+        $inserted=count($records);$conn->commit();
         $conn->close();
         echo json_encode(['success' => true, 'message' => 'Data MTM bagian Increase Revenue berhasil disimpan untuk periode ' . $period . '.', 'rows_inserted' => $inserted]);
         exit;

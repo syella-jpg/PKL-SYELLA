@@ -10,21 +10,12 @@ function loadMtmTemplateHistory(mysqli $conn, string $period, bool $resetJanuary
     }
     $year = $parts[1];
     try {
-        $stmt = $conn->prepare('SELECT report_period,metric_code,value_type,month_number,amount
-            FROM mtm_monthly_values
-            WHERE report_period = (
-                SELECT COALESCE(MAX(CASE WHEN report_period <= ? THEN report_period END),MIN(report_period)) FROM mtm_monthly_values
-                WHERE report_period LIKE CONCAT(?, "-%")
-                  AND metric_code IN ("REVENUE","EXISTING","NEW_PRODUCT")
-                  AND value_type IN ("TARGET","ROLLING","ACTUAL")
-            ) AND metric_code IN ("REVENUE","EXISTING","NEW_PRODUCT")
-              AND value_type IN ("TARGET","ROLLING","ACTUAL")');
-        $stmt->bind_param('ss', $period, $year);
-        $stmt->execute();
-        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        require_once __DIR__.'/mtm_store.php';
+        $rows=mtmStoreRows($conn,$year.'-01',$period);
         return array_values(array_filter($rows,static fn($r)=>
-            (!$resetJanuary || $parts[2]!=='01' || $r['value_type']==='TARGET')
+            in_array($r['metric_code'],['REVENUE','EXISTING','NEW_PRODUCT'],true)
+            && in_array($r['value_type'],['TARGET','ROLLING','ACTUAL'],true)
+            &&             (!$resetJanuary || $parts[2]!=='01' || $r['value_type']==='TARGET')
             && ($r['value_type']==='TARGET' || $r['report_period']<=$period || (int)$r['month_number']<=(int)$parts[2])));
     } catch (mysqli_sql_exception $error) {
         if ($error->getCode() === 1146) return []; // First upload: no MTM table yet.

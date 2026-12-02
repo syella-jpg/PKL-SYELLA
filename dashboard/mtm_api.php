@@ -80,6 +80,7 @@ foreach ($records as $row) {
     if (!isset($data[$metric][$type]) || $month < 0 || $month > 11) continue;
     $data[$metric][$type][$month] = $row['amount'] === null ? null : (float)$row['amount'];
 }
+$gbRecords=mtmStoreRows($conn,$year.'-01',$requestedPeriod);
 $conn->close();
 
 if ($sourcePeriod !== null) {
@@ -96,4 +97,4 @@ if ($sourcePeriod !== null) {
     }
 }
 
-echo json_encode(['success' => true, 'period' => $sourcePeriod, 'data' => $sourcePeriod === null ? null : $data]);
+echo json_encode(['success' => true, 'period' => $sourcePeriod, 'gb' => $gbRecords, 'data' => $sourcePeriod === null ? null : $data]);

@@ -23,7 +23,7 @@ console.log('PASS MTM appendix vs KPI detection, append after matching year, ori
 
 const uploadPage=fs.readFileSync('upload/page.html','utf8');
 assert.ok(!/XLSX\.writeFile\(workbook,\s*"MTM/.test(uploadPage));
-assert.ok(!uploadPage.includes('mtmDownloadNote'));assert.ok(uploadPage.includes('await uploadMtmAppendix(chosen,periodSelect.value)'));assert.ok(uploadPage.includes('if (!isTarget) await send(sectionSelect.value, chosen, period)'));
+assert.ok(!uploadPage.includes('mtmDownloadNote'));assert.ok(uploadPage.includes('await uploadMtmAppendix(chosen,periodSelect.value)'));assert.match(uploadPage,/!isTarget\s*\?\s*await send\(sectionSelect\.value, chosen, period\)/);
 console.log('PASS both MTM upload paths save without automatic download');
 // Actual MTM template contains a note at row 55 and stray whitespace at rows 146/157.
 const templateText=fs.readFileSync('dashboard/report-templates.js','utf8'),template64=templateText.match(/const MTM_TEMPLATE_BASE64 = "([^"]+)"/)[1];
@@ -97,8 +97,9 @@ const spacedRead=XLSX.read(new Uint8Array(ctx.window.writeMtmOds({SheetNames:['M
 for(const col of ['E','L']){const c=spacedRead.Sheets.MTM[col+festiveRow];assert.equal(c.z,'0.0%');assert.equal(c.v,.0799);assert.equal(c.w,'8.0%');}
 console.log('PASS absent separator/blank cells retain right percentage column position; 7.99% exports as 8.0% in both FY and YTD');
 const appendixApi=fs.readFileSync('dashboard/mtm_appendix_api.php','utf8'),store=fs.readFileSync('includes/mtm_appendix_store.php','utf8'),kpiApi=fs.readFileSync('dashboard/mtm_api.php','utf8'),kpiUpload=fs.readFileSync('upload/upload.php','utf8');
-assert.ok(appendixApi.includes('INSERT INTO mtm_monthly_values'));assert.ok(appendixApi.includes("metric_code='APPENDIX' AND value_type='FILE'"));assert.ok(!appendixApi.includes('INSERT INTO mtm_appendix_uploads'));
+assert.ok(appendixApi.includes('INSERT INTO `MTM`'));assert.ok(appendixApi.includes('appendix_base64'));assert.ok(!appendixApi.includes('mtm_monthly_values'));
 assert.ok(kpiApi.includes('loadMtmTemplateHistory($conn, $requestedPeriod, false)'));
-assert.ok(fs.readFileSync('includes/mtm_template_history.php','utf8').includes('metric_code IN ("REVENUE","EXISTING","NEW_PRODUCT")'));
-assert.ok(kpiUpload.includes("metric_code <> \\'APPENDIX\\'"));assert.ok(store.includes('WHERE current.id IS NULL'));assert.ok(!/DROP TABLE|DELETE FROM/.test(store));
-console.log('PASS MTM appendix storage uses mtm_monthly_values, preserves legacy backup, idempotent migration, excludes file records from KPI reads and protects files during KPI replacement');
+assert.ok(fs.readFileSync('includes/mtm_template_history.php','utf8').includes("['REVENUE','EXISTING','NEW_PRODUCT']"));
+assert.ok(kpiUpload.includes('saveMtmFile('));assert.ok(store.includes('ensureMtmStore($conn)'));assert.ok(!/DROP TABLE|DELETE FROM/.test(store));
+const freshStore=fs.readFileSync('includes/mtm_store.php','utf8');assert.ok(freshStore.includes('ON DUPLICATE KEY UPDATE filename=VALUES(filename),base64=VALUES(base64),payload=VALUES(payload)'));assert.ok(!freshStore.includes('mtm_monthly_values'));
+console.log('PASS fresh MTM file/appendix store, no legacy import, monthly KPI isolation and appendix preserved during file replacement');

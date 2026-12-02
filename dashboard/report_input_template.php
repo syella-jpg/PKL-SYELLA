@@ -165,7 +165,11 @@ try {
                 }
                 $book=buildUnitSellOutProductWithHistory($period,$history);
                 if($master){$ethical=$book->getSheetByName('ETHICAL');foreach(['existing'=>6,'new'=>7] as $kind=>$row)foreach(ethicalSourceUnitInputs($master)[$kind] as $m=>$v)$ethical->setCellValue([$m+3,$row],$v);$ethical->setCellValue('A4','Terisi otomatis dari upload ETHICAL. Untuk memperbarui angka, upload kembali di bagian ETHICAL.');$ethical->getStyle('C6:N7')->getFill()->getStartColor()->setARGB('FFEAF1FF');}
-            } elseif ($section === 'MTM') fillMtmTemplateHistory($book,$period,loadMtmTemplateHistory($conn,$period));
+            } elseif ($section === 'MTM') {
+                fillMtmTemplateHistory($book,$period,loadMtmTemplateHistory($conn,$period));
+                require_once __DIR__.'/../includes/mtm_gb_full_year.php';
+                fillMtmGbFullYear($book,loadMtmGbFullYear($conn,$period));
+            }
             elseif (in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)) {
                 $history=loadUnitRevenueTemplateHistory($conn,$period);
                 $book?->disconnectWorksheets();

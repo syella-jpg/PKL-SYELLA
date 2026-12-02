@@ -56,12 +56,12 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
             $merged=mergeBodKxInputState($old,$incoming)['state'];assertRawTargetPeriod($period,bodKxTargetPeriodValues($old),bodKxTargetPeriodValues($merged));assertRawActualPeriod($period,bodKxActualPeriodValues($old),bodKxActualPeriodValues($merged));return;
         }
         if($section==='MTM'){
-            require_once __DIR__.'/mtm_workbook.php';
+            require_once __DIR__.'/mtm_workbook.php';require_once __DIR__.'/mtm_store.php';
             $headers=implode(' ',array_map(static fn($r)=>implode(' ',array_filter($r,'is_string')),$book->getActiveSheet()->rangeToArray('A1:AD4',null,false,false)));
-            if(stripos($headers,'Budget Spending')!==false){$saved=uploadPrecheckRows($db,"SELECT appendix_data FROM mtm_monthly_values WHERE report_period=? AND metric_code='APPENDIX' AND value_type='FILE' AND month_number=0",'s',[$first]);if($saved)assertRawNativePeriod($period,$saved[0]['appendix_data'],file_get_contents($path));return;}
-            $data=parseMtmWorkbook($book);$saved=uploadPrecheckRows($db,"SELECT metric_code,value_type,month_number,amount FROM mtm_monthly_values WHERE report_period=(SELECT MAX(report_period) FROM mtm_monthly_values WHERE report_period BETWEEN ? AND ?) AND value_type IN ('TARGET','ROLLING','ACTUAL')",'ss',[$first,$period]);$old=[];$new=[];
+            if(stripos($headers,'Budget Spending')!==false){$saved=uploadPrecheckRows($db,"SELECT appendix_base64 FROM `MTM` WHERE report_period=? AND appendix_base64 IS NOT NULL",'s',[$first]);if($saved)assertRawNativePeriod($period,base64_decode($saved[0]['appendix_base64'],true),file_get_contents($path));return;}
+            $data=parseMtmWorkbook($book);$saved=mtmStoreRows($db,$first,$period);require_once __DIR__.'/mtm_gb_full_year.php';assertMtmGbJanuary($period,$saved,readMtmGbFullYear($book,$period));$old=[];$new=[];
             foreach($saved as $r)$old[$r['value_type']][$r['metric_code']][(int)$r['month_number']-1]=$r['amount'];foreach($data as $metric=>$types)foreach($types as $type=>$values)foreach($values as $m=>$v)$new[$type][$metric][(int)$m-1]=$v;
-            foreach(['TARGET','ROLLING'] as $type)assertRawTargetPeriod($period,$old[$type]??[],$new[$type]??[]);assertRawActualPeriod($period,$old['ACTUAL']??[],$new['ACTUAL']??[]);return;
+            assertRawTargetPeriod($period,$old['TARGET']??[],$new['TARGET']??[]);assertMtmRollingPeriod($period,$saved,$data);assertRawActualPeriod($period,$old['ACTUAL']??[],$new['ACTUAL']??[]);return;
         }
         if($section==='IB'){
             uploadPrecheckIb($db,$book,$path,$period);return;

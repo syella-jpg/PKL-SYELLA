@@ -33,6 +33,20 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
             $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(!$january);
         }
     }
+    if($section==='MTM'&&($sheet=$book->getSheetByName('MTM'))&&preg_match('/^Y20\d{2}$/D',(string)$sheet->getCell('A28')->getValue())){
+        // Keep labels, formulas and summaries protected even in January.
+        $sheet->getStyle('A1:N38')->getProtection()->setLocked('protected');
+        $paint=static function(string $range,bool $editable)use($sheet):void{
+            $sheet->getStyle($range)->getProtection()->setLocked($editable?'unprotected':'protected');
+        };
+        foreach([10,14] as $row)$paint('C'.$row.':N'.$row,$january);
+        foreach([11,12,15,16] as $row)for($m=1;$m<=12;$m++){
+            $col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($m+2);
+            $paint($col.$row,$m>=$selectedMonth);
+        }
+        $paint(substr($period,0,4)==='2025'?'B30:D35':'B30:E35',$january);
+        $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(true);
+    }
     if ($section === 'IB') {
         // USD and UNIT tables have different month offsets; resolve each header separately.
         foreach ($book->getAllSheets() as $sheet) {

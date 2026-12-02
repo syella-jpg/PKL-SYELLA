@@ -158,6 +158,7 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(1);
         $sheet->getPageSetup()->setPrintArea('A1:'.$last.$end);
     }
+    if($section==='MTM'){require_once __DIR__.'/mtm_gb_full_year.php';appendMtmGbFullYear($book,$period);}
     if($section==='IB') {
         appendIbUnitTable($book->getSheetByName('GM IB'),$period,true);
         foreach ($book->getAllSheets() as $sheet) {
