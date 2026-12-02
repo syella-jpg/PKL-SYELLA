@@ -27,6 +27,7 @@
   catch(error){if(current===state&&state.sequence===sequence)paint(null,error);}
  }
  function context(){
+  if(!options)return;
   const next=options.context();
   if(current?.report===next.report&&current?.tab===next.tab&&current?.period===next.period)return;
   const old=current;current={...next,token:crypto.randomUUID(),mine:false,sequence:0};pending=null;
@@ -54,6 +55,7 @@
   try{const result=await request(state,'release',true);if(current===state)paint(result);}catch(_){/* expiry releases disconnected clients */}
  }
  function configure(config){
+  if(global.PortalAccess?.configured()&&!global.PortalAccess.can('action:analysis')){config.field.closest('.analysis')?.setAttribute('hidden','');return;}
   options=config;
   const style=document.createElement('style');
   style.textContent=`

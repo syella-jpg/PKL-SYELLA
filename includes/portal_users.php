@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/portal_user_creation.php';
 /** Account feature grants augment existing server-enforced data scopes. */
 function portalUserNames(): array {return ['gb 1','gb 2','gb 3','gb 4','gb 5','gb 6','ethical','ib','pharma','admin 1','admin 2','test 1','direksi'];}
 function portalFeatureCatalog(): array {
@@ -14,6 +15,7 @@ function portalFeatureCatalog(): array {
  'unit-out'=>['Revenue Konimex Sell Out (Unit)','Rev SO(UNIT).html',['unit_api','unit_sell_out_targets_api','ethical_api']],
  'achievement'=>['Achievement & Growth Sell Out & Sell In (RP & UNIT)','Achievement Growth.html',['unit_api','revenue_edp_mnj_api','revenue_so_api','revenue_so_targets_api','unit_sell_out_targets_api','bod_kx_sell_in_api']],
  'sales-mnj'=>['Sales MNJ','Sales MNJ.html',['mnj_api']],
+ 'compliance'=>['COMPLIANCE LEVEL','Compliance Level.html',['complaint_report_api']],
  'service-level'=>['Service Level','Service Level.html',['service_level_input_api']],
  'doi-rm'=>['DOI RM - PM','DOI RM PM.html',['doi_rm_chart_api','doi_report_api']],
  'doi-finished'=>['DOI Finished Good (KX & MNJ) Unit','DOI Finished Good.html',['doi_fg_chart_api','doi_report_api']],
@@ -44,7 +46,7 @@ function portalUserDefaults(string $user): array {
 function portalUserMaximum(string $user): array {return array_keys(portalFeatureCatalog());}
 function portalDefaultUser(string $username): array {if(!in_array($username,portalUserNames(),true))throw new RuntimeException('Akun tidak tersedia.',401);return ['username'=>$username,'role'=>preg_match('/^(gb [1-6]|ethical|ib)$/D',$username)?strtoupper($username):($username==='direksi'?'Direksi':($username==='pharma'?'Pharma':'Administrator')),'permissions'=>portalUserDefaults($username),'revision'=>0,'deleted_at'=>null];}
 function portalUserQuery($db,string $sql,string $types='',array $values=[]) {$q=$db->prepare($sql);if($types!=='')$q->bind_param($types,...$values);$q->execute();return $q;}
-function portalUsersSchema($db): void {foreach(explode(';',file_get_contents(__DIR__.'/../database/migrations/2026-12-01-portal-users.sql')) as $sql)if(trim($sql)!=='')$db->query($sql);foreach(portalUserNames() as $name){$user=portalDefaultUser($name);$json=json_encode($user['permissions'],JSON_THROW_ON_ERROR);$q=portalUserQuery($db,'INSERT IGNORE INTO portal_users(username,role,permissions) VALUES (?,?,?)','sss',[$name,$user['role'],$json]);$q->close();}}
+function portalUsersSchema($db): void {$db->query(file_get_contents(__DIR__.'/../database/migrations/2026-12-02-portal-user-credentials.sql'));foreach(explode(';',file_get_contents(__DIR__.'/../database/migrations/2026-12-01-portal-users.sql')) as $sql)if(trim($sql)!=='')$db->query($sql);foreach(portalUserNames() as $name){$user=portalDefaultUser($name);$json=json_encode($user['permissions'],JSON_THROW_ON_ERROR);$q=portalUserQuery($db,'INSERT IGNORE INTO portal_users(username,role,permissions) VALUES (?,?,?)','sss',[$name,$user['role'],$json]);$q->close();}}
 function portalLoadUser($db,string $username,bool $lock=false): array {
  try{$q=portalUserQuery($db,'SELECT username,role,permissions,revision,deleted_at FROM portal_users WHERE username=?'.($lock?' FOR UPDATE':''),'s',[$username]);$row=$q->get_result()->fetch_assoc();$q->close();}
  catch(mysqli_sql_exception $error){if((int)$error->getCode()!==1146||$lock)throw $error;return portalDefaultUser($username);}
@@ -53,7 +55,7 @@ function portalLoadUser($db,string $username,bool $lock=false): array {
 function portalAssertActive(array $user): void {if(!empty($user['deleted_at'])||!in_array('account:login',$user['permissions'],true))throw new RuntimeException('Akun sudah dihapus atau akses login dinonaktifkan.',401);}
 function reportPermission(string $permission): bool {return !isset($GLOBALS['reportUserPermissions'])||in_array($permission,$GLOBALS['reportUserPermissions'],true);}
 function assertReportPermission(string $permission): void {if(!reportPermission($permission))throw new RuntimeException('Akses fitur ini tidak diberikan untuk akun Anda.',403);}
-function portalPublicAccess(array $user): array {return ['username'=>$user['username'],'role'=>$user['role'],'revision'=>$user['revision'],'permissions'=>$user['permissions'],'catalog'=>portalFeatureCatalog()];}
+function portalPublicAccess(array $user): array {return ['tabs'=>$user['username']==='operation'?['UPB Konimex.html'=>['Rusak Produksi Non barang Jadi']]:[],'username'=>$user['username'],'role'=>$user['role'],'revision'=>$user['revision'],'permissions'=>$user['permissions'],'catalog'=>portalFeatureCatalog()];}
 function portalAssertManager(string $actor): void {if(isset($GLOBALS['reportUserPermissions'])){if($actor!==($GLOBALS['reportAccessUser']??''))throw new RuntimeException('Sesi pengelola tidak sesuai.',403);assertReportPermission('settings:users');}elseif($actor!=='admin 2')throw new RuntimeException('Akses Kelola User tidak diberikan.',403);}
 function portalValidateGrants(string $username,array $permissions): array {
  $maximum=portalUserMaximum($username);foreach($permissions as $key)if(!is_string($key)||!in_array($key,$maximum,true))throw new InvalidArgumentException('Fitur yang dipilih tidak sesuai lingkup akun ini.');$permissions=array_values(array_unique($permissions));sort($permissions);
@@ -67,6 +69,11 @@ function portalDeleteUser($db,string $actor,string $username,int $revision): voi
 }
 function portalAssertEndpoint(string $endpoint,array $data,string $method): void {
  if(!isset($GLOBALS['reportUserPermissions']))return;
+ if(($GLOBALS['reportAccessUser']??'')==='operation'){
+  if($endpoint==='chart_data_status_api'&&($data['chart']??'')==='upb-konimex'&&strcasecmp(trim((string)($data['tab']??'')),'Rusak Produksi Non barang Jadi')!==0)throw new RuntimeException('Operation hanya dapat membuka tab Rusak Produksi Non Barang Jadi.',403);
+  if($method==='GET'&&$endpoint==='upb_bj_report_api')throw new RuntimeException('Akses Barang Jadi tidak diberikan untuk Operation.',403);
+  if(in_array($endpoint,['analysis_api','analysis_locks_api'],true)&&isset($data['tab'])&&strcasecmp(trim((string)$data['tab']),'Rusak Produksi Non barang Jadi')!==0)throw new RuntimeException('Tab analisis ini tidak diberikan untuk Operation.',403);
+ }
  if($endpoint==='user_access_api'||($endpoint==='upload_files_api'&&($data['action']??'')==='logout'))return;
  if($endpoint==='users_api'){assertReportPermission('settings:users');return;}
  if($endpoint==='template_settings_api'){assertReportPermission('settings:templates');return;}
@@ -98,6 +105,6 @@ function portalAssertEndpoint(string $endpoint,array $data,string $method): void
 
 function portalFilterResponse(string $endpoint,array $payload): array {
  if($endpoint!=='analysis_api'||!is_array($payload['data']??null))return $payload;$notes=[];
- foreach($payload['data'] as $key=>$items){$report=explode('|',$key)[0];foreach(portalFeatureCatalog() as $id=>$feature)if(str_starts_with($id,'dashboard:')&&strcasecmp($feature['label'],$report)===0&&reportPermission($id)){$notes[$key]=$items;break;}}
+ foreach($payload['data'] as $key=>$items){$parts=explode('|',$key);$report=$parts[0];if(($GLOBALS['reportAccessUser']??'')==='operation'&&strcasecmp($report,'UPB Konimex (RP)')===0&&strcasecmp($parts[1]??'','Rusak Produksi Non barang Jadi')!==0)continue;foreach(portalFeatureCatalog() as $id=>$feature)if(str_starts_with($id,'dashboard:')&&strcasecmp($feature['label'],$report)===0&&reportPermission($id)){$notes[$key]=$items;break;}}
  $payload['data']=(object)$notes;return $payload;
 }

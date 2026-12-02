@@ -11,7 +11,7 @@ try{
  $db=openReportConnection();uploadLockSchema($db);
  if($method==='POST'&&($data['action']??'')==='login'){
   $user=strtolower(trim((string)($data['username']??'')));$password=$data['password']??'';
-  if(!reportLoginValid($user,$password))throw new RuntimeException('Username atau password salah.',401);
+  if(!is_string($password)||(!reportLoginValid($user,$password)&&!portalCredentialValid($db,$user,$password)))throw new RuntimeException('Username atau password salah.',401);
   portalUsersSchema($db);$account=portalLoadUser($db,$user);portalAssertActive($account);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $q=uploadLockQuery($db,'INSERT INTO report_upload_sessions(token_hash,username,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 1 DAY))','ss',[$hash,$user]);$q->close();

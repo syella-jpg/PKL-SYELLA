@@ -27,6 +27,13 @@
   if(!items.some(item=>[item.prior,item.actual,item.growth].some(v=>v!==null))&&!total)return null;
   return {tab,period,items,cards:[total?.prior??null,total?.actual??null,total?.growth??null].map(pct)};
  };
+ g.loadServiceLevelChartData=async function(tab,period){
+  const X=g.XLSX.utils,book={SheetNames:['LAPORAN'],Sheets:{LAPORAN:X.aoa_to_sheet([['']])}};
+  await g.replaceServiceLevelSheet(book,period,null,{includeRelated:false});
+  g.appendServiceLevelReportTable(book,period,{includeRelated:false});
+  g.fillServiceLevelReport(book,period);
+  return g.serviceLevelChartData(book,tab,period);
+ };
  g.serviceLevelChartSvg=function(d){
   const W=1000,H=460,L=78,R=20,T=95,B=90,pw=W-L-R,ph=H-T-B,year=Number(d.period.slice(0,4));
   const values=d.items.flatMap(item=>[item.prior,item.actual]).filter(v=>v!==null);

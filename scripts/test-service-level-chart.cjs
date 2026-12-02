@@ -30,7 +30,7 @@ assert.equal(c.window.serviceLevelChartData({Sheets:{}},tabs[0],'2026-10'),null)
 assert.equal(c.window.serviceLevelChartData(sparse,'invalid','2026-10'),null);
 const html=fs.readFileSync('dashboard/Service Level.html','utf8');
 for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(m[1].trim())new vm.Script(m[1]);
-assert.ok(html.includes('const CURRENT = "Service Level"'));assert.ok(html.includes('window.serviceLevelChartData'));assert.ok(html.includes('window.serviceLevelChartSvg'));
+assert.ok(html.includes('const CURRENT = "Service Level"'));assert.ok(html.includes('window.loadServiceLevelChartData'));assert.ok(html.includes('window.serviceLevelChartSvg'));
 assert.ok(html.indexOf('shared-report-download.js')<html.indexOf('async function loadData'));
 assert.ok(html.includes('st.report+"|"+st.tab+"|"+st.period')||html.includes('st.report + "|" + st.tab + "|" + st.period'));
 const menu=fs.readFileSync('menu/page.html','utf8');const routes=vm.runInNewContext('('+menu.match(/const reportPages = (\{[\s\S]*?\n  \});/)[1]+')');

@@ -10,6 +10,7 @@
   }
   const date=(value)=>value?new Date(value.replace(' ','T')+'+07:00').toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}):null;
   async function refresh(){
+    if(global.PortalAccess?.configured()&&!global.PortalAccess.can('action:analysis')){data={};loaded=true;return data;}
     const result=await request();data=result.data||{};
     for(const list of Object.values(data))for(const note of list){note.date=note.originalDate||date(note.date);note.updatedAt=date(note.updatedAt);}
     loaded=true;return data;

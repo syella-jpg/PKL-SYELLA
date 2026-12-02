@@ -11,6 +11,12 @@
    return {period,tab,summary,ratio,cards:[number(summary.actual),pct(summary.growth),pct(ratio.actual),pct(ratio.achievement)]};
   }return null;
  }
+ g.loadUpbNonBjChartData=async function(tab,period){
+  const X=g.XLSX.utils,book={SheetNames:['LAPORAN'],Sheets:{LAPORAN:X.aoa_to_sheet([['']])}};
+  await g.replaceUpbNonBjSheet(book,period);g.appendUpbKonimexReportTable(book,period);
+  g.fillUpbKonimexRawMaterials(book,period);g.fillUpbKonimexPackaging(book,period);g.fillUpbKonimexWip(book,period);g.fillUpbKonimexTotals(book);g.fillUpbKonimexFinishedGoodsGrowth(book,true);
+  return g.upbKonimexChartData(book,tab,period);
+ };
  g.upbKonimexChartData=function(book,tab,period){
   const result=readData(book,tab,period);
   if(norm(tab)==='KORPORAT'){

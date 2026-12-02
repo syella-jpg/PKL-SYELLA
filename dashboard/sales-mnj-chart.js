@@ -13,5 +13,14 @@
    return {period,tab,summary,unit,chartTitle:'SALES MNJ',cards:[display(summary.actual),display(summary.target),pct(summary.achievement),pct(summary.growth)]};
   }return null;
  };
+ g.loadSalesMnjChartData=async function(tab,period){
+  const X=g.XLSX.utils;
+  const report=X.aoa_to_sheet([['SALES MNJ'],[],[],['','REVENUE (000)'],['','BIAYA (000)'],['','RASIO BIAYA']]);
+  report['!ref']='A1:J6';
+  const book={SheetNames:['LAPORAN'],Sheets:{LAPORAN:report}};
+  await g.replaceMnjReportSheet(book,period);
+  g.fillSalesMnjPriorActual(book,period);g.fillSalesMnjTargets(book,period);g.fillSalesMnjAchievement(book,period);g.fillSalesMnjRatios(book);
+  return g.salesMnjChartData(book,tab,period);
+ };
  g.salesMnjChartSvg=data=>g.unitSellOutChartSvg(data);
 })(window);

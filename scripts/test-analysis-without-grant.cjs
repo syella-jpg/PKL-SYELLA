@@ -1,0 +1,4 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');let requests=0,timers=0,hidden=false;
+const c={window:{PortalAccess:{configured:()=>true,can:()=>false}},location:{protocol:'file:'},document:{currentScript:{src:'file:///dashboard/analysis-store.js'}},fetch:()=>{requests++;throw Error('Unauthorized API requested');},setInterval:()=>{timers++;},URL};vm.createContext(c);
+for(const file of ['analysis-store.js','analysis-lock.js'])vm.runInContext(fs.readFileSync('dashboard/'+file,'utf8'),c);
+(async()=>{c.window.AnalysisLock.configure({field:{closest:()=>({setAttribute:()=>{hidden=true;}})}});c.window.AnalysisLock.context();await c.window.AnalysisStore.ready();await c.window.AnalysisStore.refresh();assert.equal(requests,0);assert.equal(timers,0);assert.equal(hidden,true);console.log('PASS account without analysis grant does not poll/call analysis APIs and period context remains safe.');})().catch(e=>{console.error(e);process.exitCode=1;});

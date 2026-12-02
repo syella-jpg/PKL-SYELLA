@@ -234,16 +234,6 @@
       error.textContent = 'Isi username/email dan password.';
       return;
     }
-    const validAccount = (user === 'test 1' && pass.value === 'test 1')
-      || (user === 'admin 2' && pass.value === 'admin 2')
-      || (user === 'admin 1' && pass.value === 'admin 1')
-      || (user === 'direksi' && pass.value === 'direksi')
-      || (user === 'pharma' && pass.value === 'pharma')
-      || (/^(?:gb [1-6]|ethical|ib)$/.test(user) && pass.value === 'test');
-    if (!validAccount) {
-      error.textContent = 'Username atau password salah.';
-      return;
-    }
     error.textContent = '';
     let transferToken = null;
     if (user === 'admin 1' || user === 'direksi') {
@@ -263,7 +253,7 @@
     } catch(failure){error.textContent=failure.message||'Server login tidak dapat dihubungi.';return;}
     try {
       for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key.startsWith('corporate_api_cache_')||key.startsWith('konimex_'))sessionStorage.removeItem(key);}
-      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: /^(?:gb [1-6]|ethical|ib)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator', transferToken, uploadToken, access}));
+      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: access?.role || (/^(?:gb [1-6]|ethical|ib)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator'), transferToken, uploadToken, access}));
     } catch (_) {
       error.textContent = 'Sesi login tidak dapat disimpan. Izinkan penyimpanan browser lalu coba lagi.';
       return;

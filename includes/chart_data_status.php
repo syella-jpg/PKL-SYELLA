@@ -18,7 +18,7 @@ function chartStatusCatalog(): array {
   'doi'=>['label'=>'DOI','tables'=>['DOI'],'policy'=>'exact'],
   'service'=>['label'=>'SERVICE LEVEL','tables'=>['service_level_input'],'policy'=>'before_or_after'],
   'upb_bj'=>['label'=>'UPB BJ kx','tables'=>['upb bj kx','upb_bj_input_files'],'policy'=>'latest'],
-  'upb_non'=>['label'=>'UPB non BJ','tables'=>['upb non bj'],'policy'=>'before'],
+  'upb_non'=>['label'=>'UPB non BJ','tables'=>['upb_non_bj_month_coverage','upb non bj'],'policy'=>'before'],
   'upb_distr'=>['label'=>'UPB DISTR','tables'=>['upb distr'],'policy'=>'before'],
   'pareto'=>['label'=>'DATA PARETO UPB','tables'=>['data pareto upb'],'policy'=>'before'],
   'sdm'=>['label'=>'BOD JML SDM','tables'=>['bod_jml_sdm_input'],'policy'=>'exact'],
@@ -77,7 +77,11 @@ function chartStatusAvailable($db,array $spec,string $year): array {
   $columns=chartStatusRows($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$names=array_map(static fn($r)=>strtolower((string)(array_values($r)[0]??'')),$columns);
   $scope=chartStatusGbPredicate($table,$names,$spec);if($scope===null){continue;}
   if($table==='MTM')$scope.=" AND filename IS NOT NULL AND base64 IS NOT NULL AND payload IS NOT NULL";
-  $column=in_array('source_period',$names,true)?'source_period':(in_array('report_period',$names,true)?'report_period':null);
+  if($table==='upb_non_bj_month_coverage'){
+   $selected=$spec['_selected_period']??($year.'-12');if(!preg_match('/^'.preg_quote($year,'/').'-(0[1-9]|1[0-2])$/D',$selected))throw new InvalidArgumentException('Periode status tidak valid.');
+   $scope.=" AND has_data=1 AND report_period=(SELECT MAX(report_period) FROM `upb non bj` WHERE report_period BETWEEN '".$year."-01' AND '".$selected."')";
+  }
+  $column=in_array('data_period',$names,true)?'data_period':(in_array('source_period',$names,true)?'source_period':(in_array('report_period',$names,true)?'report_period':null));
   if($column){$rows=chartStatusRows($db,'SELECT DISTINCT `'.$column.'` AS source_period FROM `'.$table.'` WHERE `'.$column.'` BETWEEN ? AND ?'.$scope,'ss',[!empty($spec['cross_year'])?'2000-01':$year.'-01',$year.'-12']);foreach($rows as $r)if(preg_match(!empty($spec['cross_year'])?'/^20\d{2}-(0[1-9]|1[0-2])$/D':'/^'.$year.'-(0[1-9]|1[0-2])$/D',(string)$r['source_period']))$periods[]=$r['source_period'];}
   else{
    $yearColumn=in_array('report_year',$names,true)?'report_year':(in_array('periode_tahun',$names,true)?'periode_tahun':null);
@@ -103,7 +107,7 @@ function chartStatusDescribe(array $spec,string $period,array $available): array
 function chartDataStatus($db,string $chart,string $tab,string $period,bool $pharma=false): array {
  if(!preg_match('/^(20\d{2})-(0[1-9]|1[0-2])$/D',$period,$m))throw new InvalidArgumentException('Periode laporan tidak valid.');
  $catalog=chartStatusCatalog();$out=[];
- foreach(chartStatusDependencies($chart,$tab,$pharma) as $id){$spec=$catalog[$id];$row=chartStatusDescribe($spec,$period,chartStatusAvailable($db,$spec,$m[1]));$row['id']=$id;$out[]=$row;
+ foreach(chartStatusDependencies($chart,$tab,$pharma) as $id){$spec=$catalog[$id];$spec['_selected_period']=$period;$row=chartStatusDescribe($spec,$period,chartStatusAvailable($db,$spec,$m[1]));$row['id']=$id;$out[]=$row;
   if(in_array($chart,['doi-rm','doi-finished'],true)){$month=(int)$m[2];$prior=sprintf('%04d-%02d',$month===1?(int)$m[1]-1:(int)$m[1],$month===1?12:$month-1);$older=chartStatusDescribe($spec,$prior,chartStatusAvailable($db,$spec,substr($prior,0,4)));$older['id']=$id.'-previous';$older['label']='DOI — bulan sebelumnya';$out[]=$older;}
  }
  return $out;

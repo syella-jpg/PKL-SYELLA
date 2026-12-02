@@ -262,7 +262,7 @@
     const source=X.read(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true}),{type:"array",cellStyles:true,cellNF:true,cellFormula:true});
     workbook.Sheets.DAFTAR=source.Sheets.DAFTAR;if(!workbook.SheetNames.includes("DAFTAR"))workbook.SheetNames.push("DAFTAR");workbook.daftarNativeOds=native;
   };
-  global.replaceServiceLevelSheet=async function(workbook,period,nativeBase64){
+  global.replaceServiceLevelSheet=async function(workbook,period,nativeBase64,options={}){
     const native=nativeBase64||await loadUpbReportData('service_level_input_api.php',period);
     const X=global.XLSX,zip=X.CFB.read(native,{type:'base64'}),styles=X.CFB.find(zip,'styles.xml');
     if(styles)X.CFB.utils.cfb_add(zip,'styles.xml',new TextEncoder().encode(new TextDecoder().decode(new Uint8Array(styles.content)).replace(/<style:map\b[^>]*\/>/g,'')));
@@ -270,6 +270,7 @@
     const sheet=source.Sheets['SERVICE LEVEL']||source.Sheets[source.SheetNames[0]];
     if(!sheet)throw new Error('Sheet SERVICE LEVEL tidak ditemukan.');
     workbook.Sheets['SERVICE LEVEL']=sheet;workbook.SheetNames=workbook.SheetNames.filter(name=>name!=='SERVICE LEVEL');workbook.SheetNames.splice(Math.max(0,workbook.SheetNames.indexOf('LAPORAN')+1),0,'SERVICE LEVEL');workbook.serviceLevelNativeOds=native;
+    if(options.includeRelated===false)return;
     const appendixResults=await Promise.allSettled([
       global.replaceComplaintReportSheet(workbook,period),
       global.replaceCostSavingSheet(workbook,period),
@@ -283,7 +284,7 @@
     const X=global.XLSX,zip=X.CFB.read(native,{type:'base64'}),entry=X.CFB.find(zip,'content.xml');
     if(!entry)throw new Error('Isi sheet DOI tidak ditemukan.');
     // SheetJS skips self-closing ODS rows; expand only the preview so original coordinates survive.
-    const xml=new TextDecoder().decode(entry.content).replace(/<table:table-row\b([^>]*?)\/>/g,'<table:table-row$1><table:table-cell/></table:table-row>');
+    const xml=new TextDecoder().decode(new Uint8Array(entry.content)).replace(/<table:table-row\b([^>]*?)\/>/g,'<table:table-row$1><table:table-cell/></table:table-row>');
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
     return X.read(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true}),{type:'array',cellStyles:true,cellNF:true});
   };
@@ -2655,7 +2656,7 @@
     global.appendComplianceLevelReportTable(workbook,period);
   };
 
-  global.appendComplianceLevelReportTable = function(workbook,period){
+  global.appendComplianceLevelReportTable = function(workbook,period,options={}){
     const sheet=workbook.Sheets.LAPORAN,X=global.XLSX.utils;
     if(!sheet)throw new Error('Sheet LAPORAN tidak ditemukan.');
     if(workbook.complianceLevelRange)return;
@@ -2683,7 +2684,7 @@
     sheet['!ref']=X.encode_range({s:range.s,e:{r:last,c:Math.max(range.e.c,5)}});
     workbook.complianceLevelRange={first,last};
     global.fillComplianceLevelReport(workbook,period);
-    global.appendServiceLevelReportTable(workbook,period);
+    if(options.includeRelated!==false)global.appendServiceLevelReportTable(workbook,period);
   };
 
   global.fillComplianceLevelReport = function(workbook,period){
@@ -2716,7 +2717,7 @@
     [3,0,0].forEach((value,i)=>put(first+3,i+2,value));
   };
 
-  global.appendServiceLevelReportTable = function(workbook,period){
+  global.appendServiceLevelReportTable = function(workbook,period,options={}){
     const sheet=workbook.Sheets.LAPORAN,X=global.XLSX.utils;
     if(!sheet)throw new Error('Sheet LAPORAN tidak ditemukan.');
     if(workbook.serviceLevelReportRange)return;
@@ -2743,7 +2744,7 @@
     const last=first+1+labels.length;
     sheet['!ref']=X.encode_range({s:range.s,e:{r:last,c:Math.max(range.e.c,4)}});
     workbook.serviceLevelReportRange={first,last};
-    global.appendDoiReportTable(workbook);
+    if(options.includeRelated!==false)global.appendDoiReportTable(workbook);
   };
 
   global.appendDoiReportTable=function(workbook){
