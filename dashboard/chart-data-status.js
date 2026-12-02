@@ -20,7 +20,10 @@
  }
  function setup({chart:key,context}){
   const chart=document.getElementById('chart');if(!chart)return {sync(){}};
-  const layout=document.createElement('div');layout.className='chart-status-layout';chart.before(layout);layout.append(chart);
+  const actions=chart.previousElementSibling;
+  const layout=document.createElement('div');layout.className='chart-status-layout';chart.before(layout);
+  if(actions?.classList.contains('chart-actions')){layout.dataset.hasActions='true';layout.append(actions);}
+  layout.append(chart);
   const panel=document.createElement('aside');panel.className='chart-data-status';panel.setAttribute('aria-label','Kelengkapan data chart');panel.setAttribute('aria-live','polite');layout.append(panel);
   let generation=0,lastKey='',controller=null,minimized=false;
   function paint(html){

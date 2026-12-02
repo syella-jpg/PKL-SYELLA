@@ -31,7 +31,7 @@
   logout.addEventListener('click', () => { sessionStorage.removeItem('konimex_login_user'); });
   const settings = document.createElement('button');
   settings.type = 'button';settings.textContent = 'Pengaturan';
-  if(user.username==='admin 2')menu.append(profile, settings, clearStorage, logout);
+  if(user.username==='admin 2')menu.append(profile, clearStorage, logout);
   else menu.append(profile, clearStorage, logout);
   const style = document.createElement('style');
   style.textContent = `
