@@ -158,7 +158,14 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
         $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(1);
         $sheet->getPageSetup()->setPrintArea('A1:'.$last.$end);
     }
-    if($section==='IB')appendIbUnitTable($book->getSheetByName('GM IB'),$period,true);
+    if($section==='IB') {
+        appendIbUnitTable($book->getSheetByName('GM IB'),$period,true);
+        foreach ($book->getAllSheets() as $sheet) {
+            $sheet->getStyle($sheet->calculateWorksheetDimension())->getAlignment()
+                ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                ->setVertical(Alignment::VERTICAL_CENTER);
+        }
+    }
     $meta = new Worksheet($book, '_TEMPLATE');
     $book->addSheet($meta);
     $meta->fromArray([['KONIMEX_INPUT_V1'],[$section],[$year],[$period]]);

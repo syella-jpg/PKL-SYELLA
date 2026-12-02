@@ -43,7 +43,6 @@
   document.querySelectorAll('a[href*="upload/page.html"]').forEach(el=>el.hidden=!can('menu:upload'));
   const png=document.getElementById('downloadChart');if(png&&!can('action:png'))png.hidden=true;
   for(const id of ['download','dl']){const el=document.getElementById(id);if(el&&!can('action:download'))el.hidden=true;}
-  if((access()?can('settings:users'):username()==='admin 2')&&location.pathname.includes('/menu/')&&!document.getElementById('settingsLink')){const host=document.querySelector('.toolbar');if(host){const a=document.createElement('a');a.id='settingsLink';a.className='upload manage-files';a.href='settings.html';a.textContent='Pengaturan';host.append(a);}}
   if(access()){
    const feature=Object.entries(access().catalog).find(([key,item])=>key.startsWith('dashboard:')&&item.page===page);
    if(feature&&!can(feature[0]))location.replace('../menu/page.html');
