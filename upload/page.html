@@ -157,8 +157,6 @@
         <option value="MNJ"></option>
         <option value="UNIT & Revenue"></option>
         <option value="TARGET UNIT SELL OUT"></option>
-        <option value="REVENUE VERSI EDP MNJ"></option>
-        <option value="REVENUE VERSI EDP MNJ Target"></option>
         <option value="BIAYA"></option>
         <option value="TARGET REVENUE"></option>
         <option value="DAFTAR"></option>
@@ -297,6 +295,8 @@
 
   const $ = (id) => document.getElementById(id);
   const sectionSelect = $("bagian");
+  const sectionLabel = name => name === "UNIT & Revenue" ? "Realisasi selling out" : name === "TARGET REVENUE" ? "TARGET REVENUE SELLING OUT" : name;
+  const selectedSection = () => sectionSelect.value.trim().toLowerCase() === "realisasi selling out" ? "UNIT & Revenue" : sectionSelect.value.trim().toUpperCase() === "TARGET REVENUE SELLING OUT" ? "TARGET REVENUE" : sectionSelect.value;
   const form = $("form"), drop = $("drop"), fileInput = $("file"), periodSelect = $("periode");
   const msg = $("msg"), bar = $("bar"), barFill = $("barFill"), btn = $("submit"), btnText = $("btnText");
   let chosen = null, busy = false, detecting = false, detectionId = 0;
@@ -306,9 +306,9 @@
   let highlightedSection = -1;
   function renderSectionOptions() {
     const query = sectionSelect.value.trim().toLocaleLowerCase();
-    const matches = sectionOptions.filter((name) => name.toLocaleLowerCase().includes(query));
+    const matches = sectionOptions.filter((name) => sectionLabel(name).toLocaleLowerCase().includes(query));
     highlightedSection = -1;
-    sectionMenu.innerHTML = matches.map((name, index) => '<button type="button" role="option" aria-selected="false" data-section-index="' + index + '">' + name.replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char])) + '</button>').join("");
+    sectionMenu.innerHTML = matches.map((name, index) => '<button type="button" role="option" aria-selected="false" data-section-index="' + index + '">' + sectionLabel(name).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char])) + '</button>').join("");
     $("bagianWrap").classList.toggle("open", matches.length > 0);
     sectionSelect.setAttribute("aria-expanded", String(matches.length > 0));
   }
@@ -319,7 +319,7 @@
   function updateIbRateField() {
     updateTemplateDownload();
     window.updateBodUploadType?.();
-    const isIb = sectionSelect.value.trim().toUpperCase() === "IB";
+    const isIb = selectedSection().trim().toUpperCase() === "IB";
     $("ibRateWrap").hidden = !isIb;
     $("ibRate").disabled = !isIb;
     $("ibRate").required = isIb;
@@ -327,7 +327,7 @@
   sectionSelect.addEventListener("input", updateIbRateField);
   sectionSelect.addEventListener("change", updateIbRateField);
   function chooseSection(name) {
-    sectionSelect.value = name;
+    sectionSelect.value = sectionLabel(name);
     sectionSelect.dispatchEvent(new Event("change",{bubbles:true}));
     updateIbRateField();
     closeSectionOptions();
@@ -359,7 +359,7 @@
   });
 
   function updateTemplateDownload() {
-    const section = sectionSelect.value.trim(), period = periodSelect.value;
+    const section = selectedSection().trim(), period = periodSelect.value;
     const visible = ["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
     const validPeriod = /^20\d{2}-(0[1-9]|1[0-2])$/.test(period);
     $("downloadTemplate").textContent = ["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? "Unduh Template ODS" : "Unduh Template Excel";
@@ -367,16 +367,16 @@
     $("downloadTemplate").disabled = busy || !validPeriod;
     if (!visible) return;
     if (!validPeriod) {
-      $("templateTitle").textContent = "Template " + section;
+      $("templateTitle").textContent = "Template " + sectionLabel(section);
       return;
     }
-    $("templateTitle").textContent = "Template " + section + " · " + period;
+    $("templateTitle").textContent = "Template " + sectionLabel(section) + " · " + period;
 
   }
   periodSelect.addEventListener("change", updateTemplateDownload);
   window.addEventListener("pageshow", updateIbRateField);
   $("downloadTemplate").addEventListener("click", async () => {
-    const section = sectionSelect.value.trim(), period = periodSelect.value;
+    const section = selectedSection().trim(), period = periodSelect.value;
     if (!["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
     const button = $("downloadTemplate");
     button.disabled = true;
@@ -753,7 +753,7 @@
   });
   function scheduleUploadPrecheck(force=false){
     if(detecting)return;
-    precheckGate.schedule(chosen,sectionSelect.value.trim(),periodSelect.value,force);
+    precheckGate.schedule(chosen,selectedSection().trim(),periodSelect.value,force);
   }
   $("precheckRetry").addEventListener("click",()=>scheduleUploadPrecheck(true));
   sectionSelect.addEventListener("change",()=>scheduleUploadPrecheck());
@@ -762,16 +762,16 @@
   async function updateProtectionWarning() {
     const revision=++protectionRevision, file=chosen;
     const panel=$("protectionWarning");if(panel.open)panel.close();
-    if(!file||!sectionSelect.value||!periodSelect.value)return;
+    if(!file||!selectedSection()||!periodSelect.value)return;
     try {
       if(!protectionReads.has(file))protectionReads.set(file,file.arrayBuffer().then(bytes=>window.TemplateProtection.read(bytes,window.XLSX)));
       const sheets=await protectionReads.get(file);
       if(revision!==protectionRevision||chosen!==file||precheckGate.getState()==="rejected")return;
-      const issues=window.TemplateProtection.issues(sheets,sectionSelect.value,periodSelect.value);
+      const issues=window.TemplateProtection.issues(sheets,selectedSection(),periodSelect.value);
       if(!issues.length)return;
       $("protectionWarningTitle").textContent="WARNING! PROTEKSI TEMPLATE TIDAK SESUAI";
       $("protectionWarningText").textContent="Sistem hanya menerima perubahan pada bagian yang diizinkan untuk periode ini. Perubahan pada target atau realisasi periode yang masih terkunci tidak akan diterima. REKAP dihitung ulang oleh sistem. Untuk koreksi data terkunci, hubungi pihak CSPPM.";
-      showProtectionWarning(file,sectionSelect.value+"|"+periodSelect.value+"|"+issues.join(","));
+      showProtectionWarning(file,selectedSection()+"|"+periodSelect.value+"|"+issues.join(","));
     } catch(error) {
       if(revision!==protectionRevision||chosen!==file)return;
       $("protectionWarningTitle").textContent="PERHATIAN! PROTEKSI BELUM DAPAT DIPERIKSA";
@@ -806,22 +806,23 @@
         periodSelect.dispatchEvent(new Event("change", { bubbles: true }));
       }
       const periodHint = periodSelect.value ? " Periode: " + periodSelect.options[periodSelect.selectedIndex].textContent + ". Periksa sebelum upload." : result.year ? " Tahun file: " + result.year + ". Pilih bulan periode di bawah." : " Pilih periode laporan di bawah.";
+      result.choices = result.choices.filter(choice => !["REVENUE VERSI EDP MNJ", "REVENUE VERSI EDP MNJ Target"].includes(choice.section));
       if (result.choices.length === 1) {
-        sectionSelect.value = result.choices[0].section;
+        sectionSelect.value = sectionLabel(result.choices[0].section);
         updateIbRateField();
-        $("detectionStatus").textContent = "Bagian dikenali: " + sectionSelect.value + "." + periodHint;
+        $("detectionStatus").textContent = "Bagian dikenali: " + sectionLabel(selectedSection()) + "." + periodHint;
       } else {
         $("detectionStatus").textContent = (result.choices.length ? "File ini bisa digunakan untuk beberapa bagian. Pilih tujuan:" : "Bagian belum dikenali. Pilih bagian laporan di bawah.") + periodHint;
         result.choices.forEach(choice => {
           const button = document.createElement("button");
           button.type = "button";
-          button.textContent = choice.label;
+          button.textContent = sectionLabel(choice.section);
           button.style.cssText = "border:1px solid #cfcaf5;border-radius:10px;padding:10px 14px;background:#fff;cursor:pointer";
           button.addEventListener("click", () => {
             chooseSection(choice.section);
             updateProtectionWarning();
             scheduleUploadPrecheck();
-            $("detectionStatus").textContent = "Tujuan dipilih: " + choice.section + "." + periodHint;
+            $("detectionStatus").textContent = "Tujuan dipilih: " + sectionLabel(choice.section) + "." + periodHint;
             Array.from($("detectionChoices").children).forEach(b => {
               const active = b === button;
               b.setAttribute("aria-pressed", String(active));
@@ -996,14 +997,14 @@
     $("bagianWrap").classList.remove("err");
     drop.classList.remove("err");
 
-    const validSection = sectionOptions.includes(sectionSelect.value);
+    const validSection = sectionOptions.includes(selectedSection());
     if (!validSection) { $("bagianWrap").classList.add("err"); setMsg("Ketik lalu pilih bagian laporan yang tersedia.", "error"); sectionSelect.focus(); return; }
     if (!periodSelect.value) { setMsg("Pilih periode laporan terlebih dahulu.", "error"); periodSelect.focus(); return; }
     if (!chosen) { drop.classList.add("err"); setMsg("Pilih file dokumen terlebih dahulu.", "error"); return; }
-    if (sectionSelect.value === "IB" && !$("ibRate").reportValidity()) return;
+    if (selectedSection() === "IB" && !$("ibRate").reportValidity()) return;
     setBusy(true);
     try {
-      if (sectionSelect.value === "TARGET REVENUE") {
+      if (selectedSection() === "TARGET REVENUE") {
         const probe = XLSX.read(await chosen.arrayBuffer(), {type:"array", bookSheets:false});
         if (probe.Sheets._TEMPLATE?.A1?.v === "KONIMEX_TARGET_REVENUE_V1") {
           const body = new FormData();
@@ -1016,127 +1017,127 @@
           clearFile(); updateTemplateDownload(); return;
         }
       }
-      if (sectionSelect.value === "TARGET UNIT SELL OUT") {
+      if (selectedSection() === "TARGET UNIT SELL OUT") {
         const saved=await uploadUnitSellOutTargets(chosen,periodSelect.value);
         barFill.style.width="100%";
         setMsg("Target UNIT SELL OUT tahun "+saved.year+" berhasil disimpan di database untuk "+saved.groups.map(g=>g.toUpperCase().replace('GB','GB ')).join(', ')+(saved.input_template?". Seluruh kelompok tersimpan dari satu template dan siap dipakai di sheet UNIT."+(saved.ethical_from_source?" Ethical mengikuti sumber terbaru dari bagian ETHICAL.":""):saved.groups.includes("ethical")?". ETHICAL diambil dari TARGET GMEB: Existing Product (Unit) dan New Product (Unit).":saved.groups.includes("ib")?". IB diambil dari gabungan TARGET HRU SALES REVENUE (UNIT) + NEW BUSINESS PRODUCT (UNIT), dengan selisih kumulatif per bulan.":". EXIST = kategori A+B+C; NP = kategori D."),"ok");
         clearFile();sectionSelect.value=""; updateIbRateField();
         return;
       }
-      if (sectionSelect.value === "BOD KX Sell In") {
+      if (selectedSection() === "BOD KX Sell In") {
         const saved = await uploadBodKxSellInFile(chosen, periodSelect.value, $("bodUploadType").value);
         barFill.style.width = "100%";
         setMsg(saved.source === "monthly" ? "Laporan penjualan " + periodSelect.value + " berhasil disimpan ke database dan template. Klik Unduh Template Excel untuk melihat hasilnya." : saved.source === "rod" ? "ROD tahun " + saved.year + " berhasil disimpan. Harga Beli dan unit per produk terisi pada sheet ROD di template; Nilai ROD dihitung dari Unit × Harga Beli. Klik Unduh Template Excel untuk melihat hasilnya." : saved.kind === "combined" ? "BOD KX SELL IN tahun " + saved.year + " berhasil disimpan di database: penjualan bulanan serta target ROD dalam unit dan rupiah. Rincian produk tersedia kembali saat mengunduh template." : saved.kind === "target" ? "Target SELL IN tahun " + saved.year + " berhasil disimpan dari nilai ROD per GB untuk Januari–Desember." : "BOD KX SELL IN berhasil disimpan untuk " + periodSelect.value + ".", "ok");
         clearFile(); updateIbRateField();
         return;
       }
-      if (sectionSelect.value === "DAFTAR") {
+      if (selectedSection() === "DAFTAR") {
         const body=new FormData(); body.append("file",chosen); body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=daftar_input_api":"../api/report.php?endpoint=daftar_input_api";
         const response=await fetch(endpoint,{method:"POST",body}), result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload DAFTAR gagal. Periksa terminal server.");
         barFill.style.width="100%"; setMsg("DAFTAR tersimpan di database untuk "+result.period+". Isian, rumus, dan susunan baris tersedia kembali pada unduhan template serta laporan.","ok"); clearFile(); return;
       }
-      if (sectionSelect.value === "SERVICE LEVEL") {
+      if (selectedSection() === "SERVICE LEVEL") {
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=service_level_input_api":"../api/report.php?endpoint=service_level_input_api";
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload SERVICE LEVEL gagal.");
         barFill.style.width="100%";setMsg("SERVICE LEVEL tersimpan untuk "+result.period+". Sheet tersedia pada template dan unduhan laporan.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "COST SAVING") {
+      if (selectedSection() === "COST SAVING") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=cost_saving_input_api':'../api/report.php?endpoint=cost_saving_input_api';
         const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||'Upload COST SAVING gagal.');
         barFill.style.width='100%';setMsg('COST SAVING tersimpan untuk '+result.period+'. Tabel COST SAVING tersedia di laporan.','ok');clearFile();return;
       }
-      if (sectionSelect.value === "BRANCH AVAILABILITY") {
+      if (selectedSection() === "BRANCH AVAILABILITY") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=branch_availability_input_api':'../api/report.php?endpoint=branch_availability_input_api';
         const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||'Upload BRANCH AVAILABILITY gagal.');
         barFill.style.width='100%';setMsg('BRANCH AVAILABILITY tersimpan untuk '+result.period+'. Tabel di bawah DOI FG tersedia di laporan.','ok');clearFile();return;
       }
-      if (sectionSelect.value === "complaint - Accident") {
+      if (selectedSection() === "complaint - Accident") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=complaint_input_api':'../api/report.php?endpoint=complaint_input_api';
         const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||'Upload COMPLAINT gagal.');
         barFill.style.width='100%';setMsg('COMPLAINT tersimpan untuk '+result.period+'.','ok');clearFile();return;
       }
-      if (sectionSelect.value === "DOI") {
+      if (selectedSection() === "DOI") {
         const body=new FormData();body.append('file',chosen);body.append('period',periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?'http://127.0.0.1:8000/api/report.php?endpoint=doi_input_api':'../api/report.php?endpoint=doi_input_api';
         const response=await fetch(endpoint,{method:'POST',body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||'Upload DOI gagal.');
         barFill.style.width='100%';setMsg('DOI tersimpan untuk '+result.period+'. Sheet DOI dan tabel di bawah Service Level tersedia di laporan.','ok');clearFile();return;
       }
-      if (sectionSelect.value === "NEAR ED") {
+      if (selectedSection() === "NEAR ED") {
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=near_ed_input_api":"../api/report.php?endpoint=near_ed_input_api";
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload NEAR ED gagal.");
         barFill.style.width="100%";setMsg("NEAR ED tersimpan untuk "+result.period+". Sheet NEAR ED dan TOP 10 NEAR ED tersedia pada unduhan laporan korporat.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "LAUNCH") {
+      if (selectedSection() === "LAUNCH") {
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=launch_input_api":"../api/report.php?endpoint=launch_input_api";
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload LAUNCH gagal. Periksa format ODS dan koneksi server.");
         barFill.style.width="100%";setMsg("Sheet LAUNCH tersimpan utuh untuk "+result.period+". Baris dan kolom kosong tetap aman; buka laporan untuk melihat sheet LAUNCH.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "BOD JML SDM") {
+      if (selectedSection() === "BOD JML SDM") {
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=bod_jml_sdm_input_api":"../api/report.php?endpoint=bod_jml_sdm_input_api";
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload BOD JML SDM gagal. Periksa format ODS dan koneksi server.");
         barFill.style.width="100%";setMsg("BOD JML SDM tersimpan utuh untuk "+result.period+". Rumus dan struktur tabel akan ikut tampil di sheet BOD JML SDM pada laporan.","ok");clearFile();return;
       }
-      if(sectionSelect.value === "BOD BI.Opr & BOD BI.SDM"){
+      if(selectedSection() === "BOD BI.Opr & BOD BI.SDM"){
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=bod_bi_input_api":"../api/report.php?endpoint=bod_bi_input_api";
         const response=await fetch(endpoint,{method:"POST",body}),result=await response.json().catch(()=>null);
         if(!response.ok||!result?.success)throw new Error(result?.message||"Upload BOD belum selesai. Periksa terminal server.");
         barFill.style.width="100%";setMsg("BOD BI.Opr & BOD BI.SDM tersimpan di database untuk "+result.period+". Unduhan template berikutnya mengambil data tersimpan.","ok");clearFile();return;
       }
-      if (["UPB DISTR", "DATA PARETO UPB"].includes(sectionSelect.value)) {
-        const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);body.append("section",sectionSelect.value);
+      if (["UPB DISTR", "DATA PARETO UPB"].includes(selectedSection())) {
+        const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);body.append("section",selectedSection());
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=upb_distr_input_api":"../api/report.php?endpoint=upb_distr_input_api";
         const response=await fetch(endpoint,{method:"POST",body});const result=await response.json().catch(()=>null);
         if(!result)throw new Error("Server tidak menyelesaikan upload UPB distributor (HTTP "+response.status+"). Periksa terminal server lalu coba unggah kembali.");
         if(!response.ok||!result.success)throw new Error(result.message||"Data UPB distributor gagal disimpan.");
         barFill.style.width="100%";setMsg(result.section+" berhasil disimpan di database untuk "+result.period+". Isian tersedia kembali saat mengunduh template dan laporan.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "UPB non BJ") {
+      if (selectedSection() === "UPB non BJ") {
         const body=new FormData();body.append("file",chosen);body.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=upb_non_bj_input_api":"../api/report.php?endpoint=upb_non_bj_input_api";
         const response=await fetch(endpoint,{method:"POST",body});const result=await response.json();
         if(!response.ok||!result.success)throw new Error(result.message||"UPB NON BJ gagal disimpan.");
         barFill.style.width="100%";setMsg("UPB NON BJ berhasil disimpan di database untuk "+result.period+". Isian tersedia kembali melalui Unduh Template ODS.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "UPB BJ kx") {
+      if (selectedSection() === "UPB BJ kx") {
         const form=new FormData();form.append("file",chosen);form.append("period",periodSelect.value);
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=upb_bj_input_api":"../api/report.php?endpoint=upb_bj_input_api";
         const response=await fetch(endpoint,{method:"POST",body:form});const result=await response.json();
         if(!response.ok||!result.success)throw new Error(result.message||"UPB BJ gagal disimpan.");
         barFill.style.width="100%";setMsg("UPB BJ tersimpan di database. Unduh template bulan berikutnya untuk melanjutkan isian; REKAP menghitung nilai per bulan dari selisih kumulatif.","ok");clearFile();return;
       }
-      if (sectionSelect.value === "MNJ") {
+      if (selectedSection() === "MNJ") {
         const base64 = await new Promise((resolve,reject) => { const reader=new FileReader(); reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=()=>reject(new Error("File MNJ gagal dibaca."));reader.readAsDataURL(chosen); });
         const endpoint=LOCAL_FILE_MODE?"http://127.0.0.1:8000/api/report.php?endpoint=mnj_api":"../api/report.php?endpoint=mnj_api";
         const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({period:periodSelect.value,base64})});
         const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"MNJ gagal disimpan.");
         barFill.style.width="100%";setMsg("MNJ berhasil disimpan di database untuk "+periodSelect.value+".","ok");clearFile();return;
       }
-      if (sectionSelect.value === "BOD MNJ") {
+      if (selectedSection() === "BOD MNJ") {
         await uploadBodMnjFile(chosen, periodSelect.value);
         barFill.style.width = "100%";
         setMsg("BOD MNJ berhasil disimpan untuk " + periodSelect.value + ". Unduhan menampilkan tahun terpilih di atas dan tahun sebelumnya di bawah.", "ok");
         clearFile(); sectionSelect.value = ""; updateIbRateField();
         return;
       }
-      if (sectionSelect.value === "BIAYA") {
+      if (selectedSection() === "BIAYA") {
         const endpoint = LOCAL_FILE_MODE ? "http://127.0.0.1:8000/api/report.php?endpoint=biaya_api" : "../api/report.php?endpoint=biaya_api";
         const payload = new FormData();
         payload.append("period", periodSelect.value);
@@ -1150,7 +1151,7 @@
         clearFile(); sectionSelect.value = ""; updateIbRateField();
         return;
       }
-      if(sectionSelect.value === "MTM"){
+      if(selectedSection() === "MTM"){
         const candidate=XLSX.read(await chosen.arrayBuffer(),{type:'array',cellStyles:true});
         if(window.isMtmAppendix(candidate)){
           const saved=await uploadMtmAppendix(chosen,periodSelect.value);
@@ -1159,13 +1160,13 @@
           clearFile();sectionSelect.value=""; updateIbRateField();return;
         }
       }
-      const isUnitRevenue = sectionSelect.value === "UNIT & Revenue";
-      const isRevenueSO = sectionSelect.value === "Revenue Konimex Selling Out";
-      const isMtm = sectionSelect.value === "MTM";
-      let isEthical = sectionSelect.value.toUpperCase() === "ETHICAL";
-      let isTargetSection = sectionSelect.value.toUpperCase() === "TARGET REVENUE";
-      let isEdpMnjRevenue = sectionSelect.value === "REVENUE VERSI EDP MNJ" || isUnitRevenue;
-      let isEdpMnjTarget = sectionSelect.value === "REVENUE VERSI EDP MNJ Target";
+      const isUnitRevenue = selectedSection() === "UNIT & Revenue";
+      const isRevenueSO = selectedSection() === "Revenue Konimex Selling Out";
+      const isMtm = selectedSection() === "MTM";
+      let isEthical = selectedSection().toUpperCase() === "ETHICAL";
+      let isTargetSection = selectedSection().toUpperCase() === "TARGET REVENUE";
+      let isEdpMnjRevenue = selectedSection() === "REVENUE VERSI EDP MNJ" || isUnitRevenue;
+      let isEdpMnjTarget = selectedSection() === "REVENUE VERSI EDP MNJ Target";
       let detectedCategoryTarget = null;
       if (isEdpMnjRevenue || isEdpMnjTarget) {
         detectedCategoryTarget = await processTargetRevenue(chosen);
@@ -1192,7 +1193,7 @@
           }
         }
       }
-      const isIbRevenue = sectionSelect.value === "IB";
+      const isIbRevenue = selectedSection() === "IB";
       if (LOCAL_FILE_MODE && !isRevenueSO && !isMtm && !isEthical && !isEdpMnjRevenue && !isEdpMnjTarget && !isTargetSection && !isIbRevenue) {
         throw new Error("Mode file:// saat ini mendukung upload Revenue Konimex Selling Out, IB, dan Target Revenue.");
       }
@@ -1229,7 +1230,7 @@
       if (isEdpMnjTarget && targetStorageYear !== selectedYear) {
         throw new Error("Tahun target EDP MNJ pada file (" + targetStorageYear + ") berbeda dari tahun periode yang dipilih (" + selectedYear + ").");
       }
-      const uploadResult = !isTarget ? await send(sectionSelect.value, chosen, period) : null;
+      const uploadResult = !isTarget ? await send(selectedSection(), chosen, period) : null;
       if (LOCAL_FILE_MODE && !isTarget && !isMtm && !isEthical && !isUnitRevenue && !isEdpMnjRevenue) {
         let history = {};
         try { history = JSON.parse(localStorage.getItem(PROCESSED_KEY) || "{}"); } catch (_) { history = {}; }
@@ -1298,12 +1299,12 @@
           : isMtm
             ? "Data MTM bagian Increase Revenue berhasil disimpan ke database untuk periode " + period + "."
           : isEdpMnjRevenue
-            ? "Berhasil: data UNIT & Revenue tersimpan di database UNIT dan revenue_edp_mnj untuk periode " + period + "."
+            ? "Berhasil: data Realisasi selling out tersimpan di database UNIT dan revenue_edp_mnj untuk periode " + period + "."
           : isIbRevenue
             ? "Berhasil: data IB tersimpan di database untuk periode " + period + "."
           : LOCAL_FILE_MODE
             ? "Berhasil: \"" + chosen.name + "\" tersimpan di database untuk periode " + period + "."
-              : "Berhasil: \"" + chosen.name + "\" terkirim pada bagian " + sectionSelect.value + (UPLOAD_URL ? "." : " (mode demo)."), "ok");
+              : "Berhasil: \"" + chosen.name + "\" terkirim pada bagian " + selectedSection() + (UPLOAD_URL ? "." : " (mode demo)."), "ok");
       clearFile();
       sectionSelect.value = "";
       $("ibRate").value = "";
