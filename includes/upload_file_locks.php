@@ -58,7 +58,16 @@ function uploadMetadataPredicate(string $section,string $table,array $columns,st
         }return null;
     }
     $year=substr($period,0,4);
-    if($section==='BIAYA'&&$table==='biaya')return ['report_year=?','s',[$year]];
+    if($section==='BIAYA'){
+        $months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+        $month=$months[(int)substr($period,5,2)-1];
+        // Zero is a valid realization; only NULL means the month is still empty.
+        if($table==='biaya')return ["report_year=? AND jenis='actual' AND `".$month."` IS NOT NULL",'s',[$year]];
+        if($table==='biaya_uploads')return ["report_period=? AND EXISTS (SELECT 1 FROM biaya b WHERE b.report_year=biaya_uploads.report_year AND b.jenis='actual' AND b.`".$month."` IS NOT NULL)",'s',[$period]];
+    }
+    if($section==='IB'&&$table==='revenue_ibfm'){
+        return ['report_period=? AND month_number=? AND (actual_ib_fm IS NOT NULL OR actual_ib_fd IS NOT NULL OR actual_new_ib_fm IS NOT NULL OR actual_new_ib_fd IS NOT NULL OR actual_mcm IS NOT NULL)','si',[$period,(int)substr($period,5,2)]];
+    }
     if($section==='MTM'&&$table==='MTM')return ['report_period=?'.uploadMtmDataPredicate(),'s',[$period]];
     if($section==='ETHICAL'&&in_array('source_period',$columns,true))return ['source_period=?','s',[$period]];
     if(uploadIsAnnual($section)){
@@ -68,13 +77,37 @@ function uploadMetadataPredicate(string $section,string $table,array $columns,st
     }
     return in_array('report_period',$columns,true)?['report_period=?','s',[$period]]:null;
 }
+/** An explicit numeric zero counts; target, YTD and percentage cells do not. */
+function uploadMnjHasActual($book,string $period): bool {
+    $sheet=$book->getSheetByName('MNJ');if(!$sheet)return false;
+    $column=3+(int)substr($period,5,2);
+    foreach([7,11,15] as $row){
+        $cell=$sheet->getCell([$column,$row]);$value=$cell->getValue();
+        if($value===null||$value==='')continue;
+        if($cell->isFormula())$value=$cell->getCalculatedValue();
+        if(is_numeric($value)&&is_finite((float)$value))return true;
+    }
+    return false;
+}
 function uploadLegacyMetadata($db,string $section,string $period): ?array {
+    if($section==='MNJ'){
+        // MNJ stores its actuals only in the native workbook, not in SQL columns.
+        // This runs in the application; no workbook values are returned to the manager.
+        $q=uploadLockQuery($db,'SELECT base64 FROM mnj_input_files WHERE report_period=?','s',[$period]);
+        $saved=$q->get_result()->fetch_assoc();$q->close();
+        if(empty($saved['base64']))return null;
+        require_once __DIR__.'/../vendor/autoload.php';
+        require_once __DIR__.'/mnj_input_template.php';
+        $book=readMnjInput($saved['base64'],$period);
+        try{return uploadMnjHasActual($book,$period)?['filename'=>null,'uploaded_at'=>null]:null;}
+        finally{$book->disconnectWorksheets();}
+    }
     if(uploadIsAnnual($section)){
         $year=substr($period,0,4);
         $q=uploadLockQuery($db,'SELECT filename,uploaded_at,uploaded_by FROM report_upload_files WHERE section=? AND report_period BETWEEN ? AND ? AND has_upload=1 ORDER BY uploaded_at DESC,revision DESC,report_period DESC LIMIT 1','sss',[$section,$year.'-01',$year.'-12']);
         $saved=$q->get_result()->fetch_assoc();$q->close();if($saved)return $saved;
     }
-    $tables=['COST SAVING'=>['cost saving'],'IB'=>['revenue_ibfm'],'ETHICAL'=>['template ethical','ethical HNA dan UNIT','ETHICAL'],'TARGET UNIT SELL OUT'=>['target unit sell out'],'TARGET REVENUE'=>['target_revenue'],'REVENUE VERSI EDP MNJ Target'=>['revenue_edp_mnj_target'],'MTM'=>['MTM'],'MNJ'=>['mnj_input_files'],'UNIT & Revenue'=>['UNIT','revenue_edp_mnj'],'BIAYA'=>['biaya_uploads','biaya'],'DAFTAR'=>['daftar'],'BRANCH AVAILABILITY'=>['branch availability'],'complaint - Accident'=>['complaint'],'DOI'=>['DOI'],'NEAR ED'=>['near ED'],'LAUNCH'=>['launch_input'],'SERVICE LEVEL'=>['service_level_input'],'BOD KX Sell In'=>['bod_kx_sell_in_monthly'],'BOD MNJ'=>['BOD MNJ','bod_mnj_files'],'BOD JML SDM'=>['bod_jml_sdm_input'],'BOD BI.Opr & BOD BI.SDM'=>['bod bi opr sdm'],'UPB BJ kx'=>['upb bj kx','upb_bj_input_files'],'UPB non BJ'=>['upb non bj'],'UPB DISTR'=>['upb distr'],'DATA PARETO UPB'=>['data pareto upb']];
+    $tables=['COST SAVING'=>['cost saving'],'IB'=>['revenue_ibfm'],'ETHICAL'=>['template ethical','ethical HNA dan UNIT','ETHICAL'],'TARGET UNIT SELL OUT'=>['target unit sell out'],'TARGET REVENUE'=>['target_revenue'],'REVENUE VERSI EDP MNJ Target'=>['revenue_edp_mnj_target'],'MTM'=>['MTM'],'MNJ'=>['mnj_input_files'],'UNIT & Revenue'=>['UNIT','revenue_edp_mnj'],'BIAYA'=>['biaya'],'DAFTAR'=>['daftar'],'BRANCH AVAILABILITY'=>['branch availability'],'complaint - Accident'=>['complaint'],'DOI'=>['DOI'],'NEAR ED'=>['near ED'],'LAUNCH'=>['launch_input'],'SERVICE LEVEL'=>['service_level_input'],'BOD KX Sell In'=>['bod_kx_sell_in_monthly'],'BOD MNJ'=>['BOD MNJ','bod_mnj_files'],'BOD JML SDM'=>['bod_jml_sdm_input'],'BOD BI.Opr & BOD BI.SDM'=>['bod bi opr sdm'],'UPB BJ kx'=>['upb bj kx','upb_bj_input_files'],'UPB non BJ'=>['upb non bj'],'UPB DISTR'=>['upb distr'],'DATA PARETO UPB'=>['data pareto upb']];
     foreach($tables[preg_replace('/ · GB [1-6]$/D','',$section)]??[] as $table){
         $q=uploadLockQuery($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$columnRows=$q->get_result()->fetch_all(MYSQLI_ASSOC);$columns=[];foreach($columnRows as $columnRow){$value=array_values($columnRow)[0]??'';$columns[]=strtolower((string)$value);}$q->close();
         $predicate=uploadMetadataPredicate($section,$table,$columns,$period);if(!$predicate)continue;
@@ -98,19 +131,20 @@ function uploadLegacyMetadata($db,string $section,string $period): ?array {
 function uploadSeedLegacy($db,string $section,string $period): void {
     $q=uploadLockQuery($db,'SELECT section,has_upload,unlocked_by FROM report_upload_files WHERE section=? AND report_period=?','ss',[$section,$period]);$exists=$q->get_result()->fetch_assoc();$q->close();
     if($section==='MTM')return;
-    if($exists&&!empty($exists['has_upload']))return;
+    $needsActual=in_array(preg_replace('/ · GB [1-6]$/D','',$section),['BIAYA','MNJ','IB'],true);
+    if($exists&&!empty($exists['has_upload'])&&!$needsActual)return;
     $legacy=uploadLegacyMetadata($db,$section,$period);
     if(!$legacy){
-        if($section==='UPB non BJ'){
-            // Remove only an inherited lock with no upload or explicit unlock.
-            $q=uploadLockQuery($db,'UPDATE report_upload_files SET locked=0 WHERE section=? AND report_period=? AND has_upload=0 AND unlocked_by IS NULL','ss',[$section,$period]);$q->close();
+        if($needsActual){
+            // Reconcile old checklist entries that counted targets/files as actual uploads.
+            $q=uploadLockQuery($db,'UPDATE report_upload_files SET has_upload=0,locked=0,filename=NULL,uploaded_at=NULL,uploaded_by=NULL WHERE section=? AND report_period=?','ss',[$section,$period]);$q->close();
             return;
         }
-        $effective=uploadEffectiveMetadata($db,$section,$period);if(!$effective)return;
-        // Coverage is not a new upload. Store only its access lock; metadata is
-        // still read from the actual source month when the list is displayed.
-        $q=uploadLockQuery($db,'INSERT IGNORE INTO report_upload_files(section,report_period,locked) VALUES (?,?,1)','ss',[$section,$period]);$q->close();
-        $q=uploadLockQuery($db,'UPDATE report_upload_files SET locked=1 WHERE section=? AND report_period=? AND has_upload=0 AND unlocked_by IS NULL','ss',[$section,$period]);$q->close();
+        // A source from another month is report history, not an upload for this month.
+        // Clear inherited locks only; preserve real uploads and explicit admin actions.
+        if(!uploadIsAnnual($section)){
+            $q=uploadLockQuery($db,'UPDATE report_upload_files SET locked=0 WHERE section=? AND report_period=? AND has_upload=0 AND unlocked_by IS NULL AND revision=0','ss',[$section,$period]);$q->close();
+        }
         return;
     }
     $actor=$legacy['uploaded_by']??null;
@@ -120,14 +154,15 @@ function uploadSeedLegacy($db,string $section,string $period): void {
     }
 }
 function uploadEffectivePeriodSql(string $section,string $period): array {
-    $year=substr($period,0,4);$first=$year.'-01';$last=$year.'-12';
-    if(in_array($section,['SERVICE LEVEL','IB','MNJ','UNIT & Revenue','BIAYA','BOD MNJ','BOD BI.Opr & BOD BI.SDM','UPB DISTR'],true))return ['report_period BETWEEN ? AND ?','(report_period >= ?) DESC, CASE WHEN report_period >= ? THEN report_period END ASC, report_period DESC','ssss',[$first,$last,$period,$period]];
-    if($section==='UPB BJ kx')return ['report_period BETWEEN ? AND ?','report_period DESC','ss',[$first,$last]];
-    if(in_array($section,['DAFTAR','LAUNCH','BOD MNJ','BOD BI.Opr & BOD BI.SDM','UPB non BJ','UPB DISTR'],true))return ['report_period BETWEEN ? AND ?','report_period DESC','ss',[$first,$period]];
+    if(uploadIsAnnual($section))return ['report_period BETWEEN ? AND ?','report_period DESC','ss',[substr($period,0,4).'-01',substr($period,0,4).'-12']];
     return ['report_period=?','report_period DESC','s',[$period]];
 }
 function uploadEffectiveMetadata($db,string $section,string $period): ?array {
-    // Checklist coverage includes later cumulative uploads in the same year; never open stored workbooks.
+    if(in_array($section,['BIAYA','MNJ','IB'],true)){
+        $actual=uploadLegacyMetadata($db,$section,$period);
+        return $actual?array_merge($actual,['source_period'=>$period,'has_upload'=>1]):null;
+    }
+    // Monthly checklist evidence must belong to the selected period; never open workbooks.
     $tables=['COST SAVING'=>['cost saving'],'IB'=>['revenue_ibfm'],'MTM'=>['MTM'],'MNJ'=>['mnj_input_files'],'UNIT & Revenue'=>['UNIT','revenue_edp_mnj'],'BIAYA'=>['biaya_uploads'],'DAFTAR'=>['daftar'],'BRANCH AVAILABILITY'=>['branch availability'],'complaint - Accident'=>['complaint'],'DOI'=>['DOI'],'NEAR ED'=>['near ED'],'LAUNCH'=>['launch_input'],'SERVICE LEVEL'=>['service_level_input'],'BOD MNJ'=>['BOD MNJ','bod_mnj_files'],'BOD JML SDM'=>['bod_jml_sdm_input'],'BOD BI.Opr & BOD BI.SDM'=>['bod bi opr sdm'],'BOD KX Sell In'=>['bod_kx_sell_in_monthly'],'UPB BJ kx'=>['upb bj kx','upb_bj_input_files'],'UPB non BJ'=>['upb non bj'],'UPB DISTR'=>['upb distr']];
     if(!isset($tables[$section]))return null;
     [$where,$order,$types,$parameters]=uploadEffectivePeriodSql($section,$period);
@@ -139,7 +174,7 @@ function uploadEffectiveMetadata($db,string $section,string $period): ?array {
         $fields='report_period,'.($date?'`'.$date.'`':'NULL').' AS uploaded_at,'.(in_array('filename',$columns,true)?'filename':'NULL').' AS filename';
         $q=uploadLockQuery($db,'SELECT '.$fields.' FROM `'.$table.'` WHERE '.$where.' ORDER BY '.$order.' LIMIT 1',$types,$parameters);$row=$q->get_result()->fetch_assoc();$q->close();if(!$row)continue;
         $source=$row['report_period'];$q=uploadLockQuery($db,'SELECT uploaded_by,uploaded_at,filename FROM report_upload_files WHERE section=? AND report_period=? AND has_upload=1','ss',[$section,$source]);$tracked=$q->get_result()->fetch_assoc();$q->close();
-        return array_merge($row,$tracked?:[],['source_period'=>$source,'has_upload'=>($section==='MTM'||($section==='UPB non BJ'&&$source!==$period))?0:1]);
+        return array_merge($row,$tracked?:[],['source_period'=>$source,'has_upload'=>($section==='MTM'||(!uploadIsAnnual($section)&&$source!==$period))?0:1]);
     }return null;
 }
 function uploadLockBegin($db): void {
