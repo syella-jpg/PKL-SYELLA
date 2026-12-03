@@ -165,6 +165,13 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
             $sheet->getStyle($sheet->calculateWorksheetDimension())->getAlignment()
                 ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                 ->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle('A1:'.$sheet->getHighestColumn().'4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+            if ($sheet->getTitle() === 'GM IB') {
+                $unitRows=ibUnitTemplateRows(true);
+                foreach ([$unitRows['title'],$unitRows['header']-1,$unitRows['calc']] as $row) {
+                    $sheet->getStyle('A'.$row.':Q'.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+                }
+            }
         }
     }
     $meta = new Worksheet($book, '_TEMPLATE');

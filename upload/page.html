@@ -258,7 +258,7 @@
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
-<script src="bod-upload-type.js?v=20261109"></script>
+<script src="bod-upload-type.js?v=20261109"></script><script src="ib-rate-field.js?v=20261203"></script>
 <script src="../dashboard/report-api-cache.js?v=read-only-detection-20261116"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="../dashboard/unit-sell-out-targets.js?v=ib-sell-in-follows-out-20261104"></script>
@@ -325,6 +325,7 @@
     $("ibRateWrap").hidden = !isIb;
     $("ibRate").disabled = !isIb;
     $("ibRate").required = isIb;
+    window.syncIbRateField?.();
   }
   sectionSelect.addEventListener("input", updateIbRateField);
   sectionSelect.addEventListener("change", updateIbRateField);
@@ -1329,6 +1330,7 @@
     }
   });
   window.initBodUploadType({ section:sectionSelect, period:periodSelect, isBusy:()=>busy });
+  window.initIbRateField({section:sectionSelect,period:periodSelect,selectedSection});
   if (hasUploadContext) {
     if (!Array.from(periodSelect.options).some(option => option.value === contextPeriod)) periodSelect.add(new Option(monthNames[Number(contextPeriod.slice(5))-1] + ' ' + contextPeriod.slice(0,4),contextPeriod));
     periodSelect.value = contextPeriod;
