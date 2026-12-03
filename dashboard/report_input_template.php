@@ -22,12 +22,24 @@ if (in_array($origin, ['null', 'http://127.0.0.1:8000', 'http://localhost:8000']
 }
 
 try {
+    $rawData=($_GET['mode']??'')==='raw_data';
+    if($rawData){assertReportPermission('files:manage');if(reportRestricted())throw new InvalidArgumentException('Unduhan gabungan tidak tersedia untuk akun dengan batasan bagian.');}
     // Load the shared editing password once for all generated sheets in this download.
     require_once __DIR__.'/../includes/database.php';
     $passwordDb=openReportConnection();
     try{$GLOBALS['rawTemplateSheetPassword']=readTemplatePassword($passwordDb);}finally{$passwordDb->close();}
     $section = is_string($_GET['section'] ?? null) ? $_GET['section'] : '';
     $period = is_string($_GET['period'] ?? null) ? $_GET['period'] : '';
+    if($rawData){
+        reportInputTemplateSpec($section,$period);
+        require_once __DIR__.'/../includes/raw_uploaded_file.php';
+        if(isset(rawUploadedFileTables()[$section])){
+            $conn=openReportConnection();try{$bytes=rawUploadedFile($conn,$section,$period);}finally{$conn->close();}
+            $extension=rawUploadedFileExtension($bytes);
+            header('Content-Type: '.($extension==='ods'?'application/vnd.oasis.opendocument.spreadsheet':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
+            header('Content-Disposition: attachment; filename="Raw_Data_'.$section.'_'.$period.'.'.$extension.'"');header('Cache-Control: no-store');echo $bytes;return;
+        }
+    }
     if($section==='BOD MNJ'){
         require_once __DIR__.'/../includes/bod_mnj_input_template.php';
         require_once __DIR__.'/../includes/database.php';
@@ -135,7 +147,7 @@ try {
 
     $rebuildFromHistory = in_array($section,['TARGET REVENUE','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In'],true) && (substr($period,5,2) !== '01' || in_array($section,['TARGET UNIT SELL OUT','BOD KX Sell In','BIAYA','ETHICAL'],true));
     $book = $rebuildFromHistory ? null : buildReportInputTemplate($section, $period);
-    if ($section === 'MTM' || $section === 'TARGET UNIT SELL OUT' || $section === 'BOD KX Sell In' || $section === 'ETHICAL' || (in_array($section,['TARGET REVENUE','IB','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In'],true) && substr($period,5,2) !== '01')) {
+    if ($rawData || $section === 'MTM' || $section === 'TARGET UNIT SELL OUT' || $section === 'BOD KX Sell In' || $section === 'ETHICAL' || (in_array($section,['TARGET REVENUE','IB','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In'],true) && substr($period,5,2) !== '01')) {
         require_once __DIR__.'/../includes/database.php';
         $conn = openReportConnection();
         try {
@@ -171,9 +183,9 @@ try {
                 fillMtmGbFullYear($book,loadMtmGbFullYear($conn,$period));
             }
             elseif (in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)) {
-                $history=loadUnitRevenueTemplateHistory($conn,$period);
+                $history=loadUnitRevenueTemplateHistory($conn,$period,$rawData);
                 $book?->disconnectWorksheets();
-                $book=buildUnitRevenueTemplateWithHistory($period,$history);
+                $book=buildUnitRevenueTemplateWithHistory($period,$history,$rawData);
             } elseif ($section === 'BIAYA') {
                 $records=loadBiayaTemplateHistory($conn,$period);
                 $book?->disconnectWorksheets();

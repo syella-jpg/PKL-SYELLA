@@ -2,10 +2,10 @@
 require_once __DIR__.'/unit_revenue_input_template.php';
 
 /** Pick an upload from the requested year, preferring the latest earlier snapshot. */
-function selectUnitRevenueHistoryPeriod(string $period,array $available): ?string
+function selectUnitRevenueHistoryPeriod(string $period,array $available,bool $rawData=false): ?string
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);
-    if($month===1)return null;
+    if($month===1&&!$rawData)return null;
     $eligible=array_values(array_unique(array_filter($available,static fn($p)=>is_string($p)&&preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$p))));
     if(!$eligible)return null;
     $past=array_values(array_filter($eligible,static fn($p)=>$p<=$period));
@@ -13,17 +13,17 @@ function selectUnitRevenueHistoryPeriod(string $period,array $available): ?strin
 }
 
 /** Pick the period across both formats; use the lossless snapshot at that exact period when available. */
-function selectUnitRevenueHistorySource(string $period,array $snapshotPeriods,array $legacyPeriods): array
+function selectUnitRevenueHistorySource(string $period,array $snapshotPeriods,array $legacyPeriods,bool $rawData=false): array
 {
-    $source=selectUnitRevenueHistoryPeriod($period,array_merge($snapshotPeriods,$legacyPeriods));
+    $source=selectUnitRevenueHistoryPeriod($period,array_merge($snapshotPeriods,$legacyPeriods),$rawData);
     return ['source_period'=>$source,'snapshot'=>$source!==null&&in_array($source,$snapshotPeriods,true)];
 }
 
-function loadUnitRevenueTemplateHistory(mysqli $conn,string $period): array
+function loadUnitRevenueTemplateHistory(mysqli $conn,string $period,bool $rawData=false): array
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);
     $empty=['source_period'=>null,'records'=>[]];
-    if($month===1)return $empty;
+    if($month===1&&!$rawData)return $empty;
     $first=$year.'-01';$last=$year.'-12';$snapshotPeriods=[];
     try {
         $q=$conn->prepare('SELECT report_period FROM unit_revenue_input_snapshots WHERE report_period BETWEEN ? AND ?');
@@ -41,7 +41,7 @@ function loadUnitRevenueTemplateHistory(mysqli $conn,string $period): array
             $tables[]=$table;foreach($rows as $row)$periods[]=$row['report_period'];
         }catch(mysqli_sql_exception $error){if($error->getCode()!==1146)throw $error;}
     }
-    $selection=selectUnitRevenueHistorySource($period,$snapshotPeriods,$periods);$source=$selection['source_period'];if($source===null)return $empty;
+    $selection=selectUnitRevenueHistorySource($period,$snapshotPeriods,$periods,$rawData);$source=$selection['source_period'];if($source===null)return $empty;
     if($selection['snapshot']){
         $q=$conn->prepare('SELECT payload FROM unit_revenue_input_snapshots WHERE report_period=?');
         $q->bind_param('s',$source);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();
@@ -158,11 +158,11 @@ function unitRevenueLegacyTemplateRecords(string $sourcePeriod,array $revenueRow
     return array_values($combined);
 }
 
-function buildUnitRevenueTemplateWithHistory(string $period,array $history): \PhpOffice\PhpSpreadsheet\Spreadsheet
+function buildUnitRevenueTemplateWithHistory(string $period,array $history,bool $rawData=false): \PhpOffice\PhpSpreadsheet\Spreadsheet
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);$source=$history['source_period']??null;$records=$history['records']??[];
     if(reportIsPharma())$records=reportPharmaRows($records,'gb');
-    if($month===1||!is_string($source)||!preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$source))return buildUnitRevenueInputTemplate($period);
+    if(($month===1&&!$rawData)||!is_string($source)||!preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$source))return buildUnitRevenueInputTemplate($period);
     if(!is_array($records)||!array_is_list($records))throw new RuntimeException('Susunan riwayat UNIT & Revenue tidak valid.');
     $manual=array_values(array_filter($records,static fn($r)=>($r['__kind']??null)==='ethical_revenue'));
     $records=array_values(array_filter($records,static fn($r)=>($r['__kind']??null)!=='ethical_revenue'));

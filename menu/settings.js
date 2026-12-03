@@ -2,7 +2,7 @@
  const p=window.PortalAccess;let user={};try{user=JSON.parse(sessionStorage.getItem('konimex_login_user')||'{}')||{};}catch{}
  const users=p.managesUsers(),templates=p.configured()?p.can('settings:templates'):user.username==='admin 2';
  document.getElementById('usersSettings').hidden=!users;document.getElementById('lockSettings').hidden=!templates;
- if(!users&&!templates)document.getElementById('status').textContent='Akun ini belum memiliki akses pengaturan. Hubungi pengelola hak akses.';
+
  const form=document.getElementById('passwordForm'),status=document.getElementById('passwordStatus'),save=form.querySelector('button');
  const dialog=document.getElementById('lockDialog');
  document.getElementById('lockSettings').addEventListener('click',()=>{if(!templates)return;form.reset();status.textContent='';dialog.showModal();});

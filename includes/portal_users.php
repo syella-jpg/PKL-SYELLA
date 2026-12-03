@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/portal_user_creation.php';
+require_once __DIR__.'/account_password.php';
 /** Account feature grants augment existing server-enforced data scopes. */
 function portalUserNames(): array {return ['gb 1','gb 2','gb 3','gb 4','gb 5','gb 6','ethical','ib','pharma','admin 1','admin 2','test 1','direksi'];}
 function portalFeatureCatalog(): array {
@@ -76,6 +77,7 @@ function portalAssertEndpoint(string $endpoint,array $data,string $method): void
  }
  if($endpoint==='user_access_api'||($endpoint==='upload_files_api'&&($data['action']??'')==='logout'))return;
  if($endpoint==='users_api'){assertReportPermission('settings:users');return;}
+ if($endpoint==='report_input_template'&&($data['mode']??'')==='raw_data'){assertReportPermission('files:manage');if(reportRestricted())throw new RuntimeException('Unduhan gabungan hanya tersedia untuk pengelola tanpa batasan GB.',403);return;}
  if($endpoint==='template_settings_api'){assertReportPermission('settings:templates');return;}
  if($endpoint==='upload_files_api'){assertReportPermission('files:manage');if($method==='POST')assertReportPermission('files:unlock');return;}
  $canon=static fn($s)=>$s==='REVENUE VERSI EDP MNJ'?'UNIT & Revenue':(preg_match('/^(NEAR ED|TOP 10 NEAR ED) TW [1-4]$/D',(string)$s,$m)?$m[1]:(string)$s);

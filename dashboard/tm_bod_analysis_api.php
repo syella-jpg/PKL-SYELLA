@@ -44,7 +44,7 @@ try {
  $data=json_decode(file_get_contents('php://input'),true,512,JSON_THROW_ON_ERROR);
  if(($data['action']??'')==='login') {
   $username=$data['username']??'';
-  if(!in_array($username,['admin 1','direksi'],true)||($data['password']??'')!==$username){http_response_code(401);throw new InvalidArgumentException('Username atau password salah.');}
+  if(!in_array($username,['admin 1','direksi'],true)||!portalLoginPasswordValid($conn,$username,(string)($data['password']??''))){http_response_code(401);throw new InvalidArgumentException('Username atau password salah.');}
   $account=portalLoadUser($conn,$username);portalAssertActive($account);if(!in_array('dashboard:tm',$account['permissions'],true))throw new RuntimeException('Akses TM BOD tidak diberikan.',403);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $conn->query('DELETE FROM tm_bod_transfer_sessions WHERE expires_at<=NOW()');

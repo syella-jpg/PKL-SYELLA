@@ -166,7 +166,6 @@
         <option value="BOD MNJ"></option>
         <option value="BOD JML SDM"></option>
         <option value="BOD BI.Opr &amp; BOD BI.SDM"></option>
-        <option value="RATIO UPB"></option>
         <option value="UPB BJ kx"></option>
         <option value="UPB non BJ"></option>
         <option value="UPB DISTR"></option>
@@ -176,7 +175,6 @@
         <option value="BRANCH AVAILABILITY"></option>
         <option value="DOI"></option>
         <option value="NEAR ED"></option>
-        <option value="TOP 10 NEAR ED"></option>
       </datalist>
       <div id="bagianOptions" role="listbox" aria-label="Pilihan bagian laporan"></div>
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
@@ -806,7 +804,7 @@
         periodSelect.dispatchEvent(new Event("change", { bubbles: true }));
       }
       const periodHint = periodSelect.value ? " Periode: " + periodSelect.options[periodSelect.selectedIndex].textContent + ". Periksa sebelum upload." : result.year ? " Tahun file: " + result.year + ". Pilih bulan periode di bawah." : " Pilih periode laporan di bawah.";
-      result.choices = result.choices.filter(choice => !["REVENUE VERSI EDP MNJ", "REVENUE VERSI EDP MNJ Target"].includes(choice.section));
+      result.choices = result.choices.filter(choice => !["REVENUE VERSI EDP MNJ", "REVENUE VERSI EDP MNJ Target", "TOP 10 NEAR ED", "Revenue Konimex Selling Out", "RATIO UPB"].includes(choice.section));
       if (result.choices.length === 1) {
         sectionSelect.value = sectionLabel(result.choices[0].section);
         updateIbRateField();
