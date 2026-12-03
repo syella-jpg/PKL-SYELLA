@@ -300,6 +300,10 @@
   let chosen = null, busy = false, detecting = false, detectionId = 0;
 
   const sectionOptions = Array.from($("daftarBagian").options, (option) => option.value).filter(value=>window.PortalAccess.section(value));
+  const uploadContext = new URLSearchParams(location.search);
+  const contextSection = uploadContext.get('section');
+  const contextPeriod = uploadContext.get('period');
+  const hasUploadContext = sectionOptions.includes(contextSection) && /^20\d{2}-(0[1-9]|1[0-2])$/.test(contextPeriod || '') && Number(contextPeriod.slice(0,4)) >= 2025 && Number(contextPeriod.slice(0,4)) <= new Date().getFullYear();
   const sectionMenu = $("bagianOptions");
   let highlightedSection = -1;
   function renderSectionOptions() {
@@ -783,15 +787,18 @@
     const id = ++detectionId;
     detecting = true;
     btn.disabled = true;
-    sectionSelect.value = "";
+    if (!hasUploadContext) { sectionSelect.value = ""; periodSelect.value = ""; }
     updateIbRateField();
-    periodSelect.value = "";
     updateTemplateDownload();
     $("detectionChoices").replaceChildren();
     $("detectionStatus").textContent = "Mengenali file…";
     try {
       const result = await readUploadFileDetection(file);
       if (id !== detectionId) return;
+      if (hasUploadContext && selectedSection() && periodSelect.value) {
+        $("detectionStatus").textContent = "Tujuan upload: " + sectionLabel(selectedSection()) + " · " + periodSelect.options[periodSelect.selectedIndex].textContent + ".";
+        return;
+      }
       if (result.year && result.month) {
         const value = result.year + "-" + String(result.month).padStart(2, "0");
         let option = Array.from(periodSelect.options).find(o => o.value === value);
@@ -1322,6 +1329,13 @@
     }
   });
   window.initBodUploadType({ section:sectionSelect, period:periodSelect, isBusy:()=>busy });
+  if (hasUploadContext) {
+    if (!Array.from(periodSelect.options).some(option => option.value === contextPeriod)) periodSelect.add(new Option(monthNames[Number(contextPeriod.slice(5))-1] + ' ' + contextPeriod.slice(0,4),contextPeriod));
+    periodSelect.value = contextPeriod;
+    chooseSection(contextSection);
+    periodSelect.dispatchEvent(new Event('change',{bubbles:true}));
+    closeSectionOptions();
+  }
 </script>
 </body>
 </html>
