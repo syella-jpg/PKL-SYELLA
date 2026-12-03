@@ -101,6 +101,11 @@ function uploadSeedLegacy($db,string $section,string $period): void {
     if($exists&&!empty($exists['has_upload']))return;
     $legacy=uploadLegacyMetadata($db,$section,$period);
     if(!$legacy){
+        if($section==='UPB non BJ'){
+            // Remove only an inherited lock with no upload or explicit unlock.
+            $q=uploadLockQuery($db,'UPDATE report_upload_files SET locked=0 WHERE section=? AND report_period=? AND has_upload=0 AND unlocked_by IS NULL','ss',[$section,$period]);$q->close();
+            return;
+        }
         $effective=uploadEffectiveMetadata($db,$section,$period);if(!$effective)return;
         // Coverage is not a new upload. Store only its access lock; metadata is
         // still read from the actual source month when the list is displayed.
@@ -116,7 +121,7 @@ function uploadSeedLegacy($db,string $section,string $period): void {
 }
 function uploadEffectivePeriodSql(string $section,string $period): array {
     $year=substr($period,0,4);$first=$year.'-01';$last=$year.'-12';
-    if(in_array($section,['SERVICE LEVEL','IB','MNJ','UNIT & Revenue','BIAYA','BOD MNJ','BOD BI.Opr & BOD BI.SDM','UPB non BJ','UPB DISTR'],true))return ['report_period BETWEEN ? AND ?','(report_period >= ?) DESC, CASE WHEN report_period >= ? THEN report_period END ASC, report_period DESC','ssss',[$first,$last,$period,$period]];
+    if(in_array($section,['SERVICE LEVEL','IB','MNJ','UNIT & Revenue','BIAYA','BOD MNJ','BOD BI.Opr & BOD BI.SDM','UPB DISTR'],true))return ['report_period BETWEEN ? AND ?','(report_period >= ?) DESC, CASE WHEN report_period >= ? THEN report_period END ASC, report_period DESC','ssss',[$first,$last,$period,$period]];
     if($section==='UPB BJ kx')return ['report_period BETWEEN ? AND ?','report_period DESC','ss',[$first,$last]];
     if(in_array($section,['DAFTAR','LAUNCH','BOD MNJ','BOD BI.Opr & BOD BI.SDM','UPB non BJ','UPB DISTR'],true))return ['report_period BETWEEN ? AND ?','report_period DESC','ss',[$first,$period]];
     return ['report_period=?','report_period DESC','s',[$period]];
@@ -134,7 +139,7 @@ function uploadEffectiveMetadata($db,string $section,string $period): ?array {
         $fields='report_period,'.($date?'`'.$date.'`':'NULL').' AS uploaded_at,'.(in_array('filename',$columns,true)?'filename':'NULL').' AS filename';
         $q=uploadLockQuery($db,'SELECT '.$fields.' FROM `'.$table.'` WHERE '.$where.' ORDER BY '.$order.' LIMIT 1',$types,$parameters);$row=$q->get_result()->fetch_assoc();$q->close();if(!$row)continue;
         $source=$row['report_period'];$q=uploadLockQuery($db,'SELECT uploaded_by,uploaded_at,filename FROM report_upload_files WHERE section=? AND report_period=? AND has_upload=1','ss',[$section,$source]);$tracked=$q->get_result()->fetch_assoc();$q->close();
-        return array_merge($row,$tracked?:[],['source_period'=>$source,'has_upload'=>$section==='MTM'?0:1]);
+        return array_merge($row,$tracked?:[],['source_period'=>$source,'has_upload'=>($section==='MTM'||($section==='UPB non BJ'&&$source!==$period))?0:1]);
     }return null;
 }
 function uploadLockBegin($db): void {
