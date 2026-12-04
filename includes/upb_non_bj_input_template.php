@@ -103,3 +103,39 @@ function freezeUpbNonBjLabelColumns(string $bytes): string
         $zip->addFromString('settings.xml',$doc->saveXML());$zip->close();$opened=false;return file_get_contents($path);
     }finally{if($opened)$zip->close();@unlink($path);}
 }
+
+/** Add cumulative totals beneath each section without moving existing rows. */
+function addUpbNonBjTotalYtd(string $bytes,string $period): string
+{
+    if(!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D',$period))throw new InvalidArgumentException('Periode UPB NON BJ tidak valid.');
+    $month=(int)substr($period,5,2);$end=chr(67+$month);$path=tempnam(sys_get_temp_dir(),'nonbj-ytd-');$zip=new ZipArchive();$opened=false;
+    try{
+        file_put_contents($path,$bytes);if($zip->open($path)!==true)throw new RuntimeException('Total YTD tidak dapat disiapkan.');$opened=true;
+        $doc=upbBjXml($zip->getFromName('content.xml'));
+        foreach(upbBjTables($doc) as $table){
+            $cells=upbBjCells($table);$rows=[];$index=1;
+            foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rows[$index]=$node;$index+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+            foreach($cells as $r=>$columns){
+                if(strtoupper(trim($columns[1]->textContent??''))!=='TOTAL')continue;
+                $next=$r+1;$label=strtoupper(trim($cells[$next][1]->textContent??''));
+                if(!isset($rows[$next])||!in_array($label,['','TOTAL YTD'],true))throw new InvalidArgumentException('Baris kosong di bawah TOTAL diperlukan untuk TOTAL YTD.');
+                $a=upbBjColumnCell($rows[$next],1);while($a->firstChild)$a->removeChild($a->firstChild);
+                $a->removeAttributeNS(UPB_T,'formula');$a->removeAttributeNS(UPB_O,'value');$a->setAttributeNS(UPB_O,'office:value-type','string');$a->setAttributeNS(UPB_T,'table:style-name',$columns[1]->getAttributeNS(UPB_T,'style-name'));$a->appendChild($doc->createElementNS(UPB_X,'text:p','TOTAL YTD'));
+                $value=0;for($c=4;$c<=3+$month;$c++)$value+=(float)(($columns[$c]??null)?->getAttributeNS(UPB_O,'value')??0);
+                // The supplied blank row merges A:B; B would otherwise remain a
+                // covered cell and Calc hides the calculated result.
+                $a->removeAttributeNS(UPB_T,'number-columns-spanned');
+                $b=upbBjColumnCell($rows[$next],2);
+                if($b->localName==='covered-table-cell'){
+                    $visible=$doc->createElementNS(UPB_T,'table:table-cell');
+                    foreach($b->attributes as $attribute)$visible->setAttributeNS($attribute->namespaceURI,$attribute->nodeName,$attribute->value);
+                    while($b->firstChild)$visible->appendChild($b->firstChild);
+                    $b->parentNode->replaceChild($visible,$b);$b=$visible;
+                }
+                upbBjSetFormula($b,'SUM([.D'.$r.':.'.$end.$r.'])',$value);
+                $b->setAttributeNS(UPB_T,'table:style-name',$columns[2]->getAttributeNS(UPB_T,'style-name'));
+            }
+        }
+        $zip->addFromString('content.xml',$doc->saveXML());$zip->close();$opened=false;return file_get_contents($path);
+    }finally{if($opened)$zip->close();@unlink($path);}
+}

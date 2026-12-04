@@ -122,7 +122,7 @@ try {
         header('Content-Type: application/vnd.oasis.opendocument.spreadsheet');
         header('Content-Disposition: attachment; filename="Template_UPB non BJ_'.$period.'.ods"');
         header('Cache-Control: no-store');
-        echo freezeUpbNonBjLabelColumns(protectRawNativePeriod($bytes,$period));
+        echo freezeUpbNonBjLabelColumns(protectRawNativePeriod(addUpbNonBjTotalYtd($bytes,$period),$period));
         return;
     }
     if ($section === 'UPB BJ kx') {
