@@ -45,12 +45,13 @@
  }
  async function downloadRaw(section,label,period,button=$('downloadRaw')){
   if(button.disabled)return;const message=$('details').open?$('detailStatus'):$('status');button.disabled=true;const original=button.textContent;button.textContent='Menyiapkan…';message.textContent='Menyiapkan raw data '+label+'…';
+  const finishDownload=window.DownloadProgress?.start(button)||(()=>{});
   try{
    const base=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php':'../api/report.php';
    const response=await fetch(base+'?'+new URLSearchParams({endpoint:'report_input_template',section,period,mode:'raw_data'}),{cache:'no-store',headers:{Authorization:'Bearer '+user.uploadToken}});
    if(!response.ok||response.headers.get('Content-Type')?.includes('application/json')){const error=await response.json();throw new Error(error.message||'Raw data gagal diunduh.');}
-   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='Raw_Data_'+label.replace(/[^a-z0-9 -]/gi,'_')+'_'+period+(response.headers.get('Content-Type')?.includes('opendocument')?'.ods':'.xlsx');document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);message.textContent='Raw data '+label+' berhasil diunduh.';
-  }catch(error){message.textContent=error.message;}finally{button.disabled=false;button.textContent=original;}
+   const blob=window.DownloadProgress?await window.DownloadProgress.blob(response,finishDownload):await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='Raw_Data_'+label.replace(/[^a-z0-9 -]/gi,'_')+'_'+period+(response.headers.get('Content-Type')?.includes('opendocument')?'.ods':'.xlsx');finishDownload.complete?.();document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);message.textContent='Raw data '+label+' berhasil diunduh.';
+  }catch(error){message.textContent=error.message;}finally{button.disabled=false;button.textContent=original;finishDownload();}
  }
  $('search').addEventListener('input',()=>{if(current)draw(current);});
  $('closeDetails').onclick=()=>{if(!busy)$('details').close();};

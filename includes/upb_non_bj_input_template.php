@@ -83,3 +83,23 @@ function buildUpbNonBjInputTemplateOds(string $period, ?string $templateBytes=nu
         return file_get_contents($temp);
     } finally {if($opened)$zip->close();@unlink($temp);}
 }
+
+/** Freeze label columns A–C without rewriting any worksheet values or styles. */
+function freezeUpbNonBjLabelColumns(string $bytes): string
+{
+    $path=tempnam(sys_get_temp_dir(),'nonbj-view-');$zip=new ZipArchive();$opened=false;
+    try{
+        file_put_contents($path,$bytes);if($zip->open($path)!==true)throw new RuntimeException('Tampilan UPB NON BJ tidak dapat disiapkan.');$opened=true;
+        $xml=$zip->getFromName('settings.xml');
+        if($xml===false){$base=new ZipArchive();$base->open(__DIR__.'/../dashboard/assets/input-templates/upb-non-bj.ods');$xml=$base->getFromName('settings.xml');$base->close();}
+        $doc=upbBjXml($xml);$ns='urn:oasis:names:tc:opendocument:xmlns:config:1.0';$xp=new DOMXPath($doc);$xp->registerNamespace('config',$ns);
+        foreach($xp->query('//config:config-item-map-named[@config:name="Tables"]/config:config-item-map-entry') as $entry){
+            foreach(['HorizontalSplitMode'=>['short','2'],'HorizontalSplitPosition'=>['int','3'],'PositionLeft'=>['int','0'],'PositionRight'=>['int','3'],'ActiveSplitRange'=>['short','3']] as $name=>[$type,$value]){
+                $item=null;foreach($entry->childNodes as $node)if($node instanceof DOMElement&&$node->getAttributeNS($ns,'name')===$name){$item=$node;break;}
+                if(!$item){$item=$doc->createElementNS($ns,'config:config-item');$entry->appendChild($item);}
+                $item->setAttributeNS($ns,'config:name',$name);$item->setAttributeNS($ns,'config:type',$type);$item->nodeValue=$value;
+            }
+        }
+        $zip->addFromString('settings.xml',$doc->saveXML());$zip->close();$opened=false;return file_get_contents($path);
+    }finally{if($opened)$zip->close();@unlink($path);}
+}

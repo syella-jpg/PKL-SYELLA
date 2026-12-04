@@ -124,6 +124,7 @@
   #protectionWarning::backdrop { background:rgba(15,23,42,.45); }
 </style>
 <script src="../dashboard/portal-access.js?v=users-edit-20261201"></script>
+<script defer src="../dashboard/download-progress.js?v=control-bar-20261204"></script>
 </head>
 <body>
 
@@ -386,6 +387,7 @@
     if (!["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
     const button = blankTemplate ? $("downloadBlankTemplate") : $("downloadTemplate");
     button.disabled = true;
+    const finishDownload = window.DownloadProgress?.start($("templateHelp")) || (() => {});
     const downloadController = new AbortController();
     const downloadTimeout = setTimeout(() => downloadController.abort(), 120000);
     try {
@@ -397,7 +399,7 @@
         const result = await response.json();
         throw new Error(result.message || "Template gagal diunduh.");
       }
-      const blob = await response.blob();
+      const blob = window.DownloadProgress ? await window.DownloadProgress.blob(response, finishDownload) : await response.blob();
       // An error response must never be saved with an ODS/XLSX filename.
       const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
       if (signature[0] !== 0x50 || signature[1] !== 0x4b || signature[2] !== 3 || signature[3] !== 4) {
@@ -406,11 +408,12 @@
         throw new Error(message);
       }
       const url = URL.createObjectURL(blob), link = document.createElement("a");
+      finishDownload.complete?.();
       link.href = url; link.download = (blankTemplate ? "Kerangka_Kosong_" : "Template_") + section + "_" + period + (["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? ".ods" : ".xlsx");
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (blankTemplate) setMsg("Kerangka kosong berhasil diunduh. Setiap bulan memiliki tabel ETHICAL, GB 1–6, International Business Food dan Farma, Marketing Ekstraksi Solonat, dan KODC. Isian lama tidak dimuat dan data tersimpan tetap utuh.", "ok");
     } catch (error) { setMsg(error.name === "AbortError" ? "Unduhan melewati batas waktu 2 menit. Periksa server lokal, lalu coba kembali." : (error.message || "Template gagal diunduh."), "error"); }
-    finally { clearTimeout(downloadTimeout); button.disabled = false; }
+    finally { clearTimeout(downloadTimeout); button.disabled = false; finishDownload(); }
   }
   $("downloadTemplate").addEventListener("click", () => downloadReportTemplate());
   $("downloadBlankTemplate").addEventListener("click", () => downloadReportTemplate(true));
