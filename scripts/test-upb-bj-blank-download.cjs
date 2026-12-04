@@ -1,0 +1,23 @@
+const fs=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/../upload/page.html','utf8');
+for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
+const start=html.indexOf('  async function downloadReportTemplate(');
+const end=html.indexOf('  $("downloadTemplate").addEventListener',start);
+assert(start>0&&end>start);
+let requested,filename,message;
+const nodes={downloadTemplate:{},downloadBlankTemplate:{}};
+const context={selectedSection:()=> 'UPB BJ kx',periodSelect:{value:'2026-07'},$:id=>nodes[id],LOCAL_FILE_MODE:true,URLSearchParams,AbortController,Uint8Array,setTimeout:()=>0,clearTimeout:()=>{},URL:{createObjectURL:()=> 'blob:fixture',revokeObjectURL:()=>{}},document:{createElement:()=>({click(){filename=this.download;}})},setMsg:text=>message=text,fetch:async url=>{requested=new URL(url);return {ok:true,blob:async()=>new Blob([new Uint8Array([0x50,0x4b,3,4])])};}};
+vm.createContext(context);vm.runInContext(html.slice(start,end),context);
+(async()=>{
+ await context.downloadReportTemplate(true);
+ assert.equal(requested.searchParams.get('blank_template'),'1');
+ assert.equal(requested.searchParams.get('period'),'2026-07');
+ assert.equal(filename,'Kerangka_Kosong_UPB BJ kx_2026-07.ods');
+ assert.match(message,/Kerangka kosong berhasil/);
+ await context.downloadReportTemplate();
+ assert.equal(requested.searchParams.has('blank_template'),false);
+ assert.equal(filename,'Template_UPB BJ kx_2026-07.ods');
+ console.log('PASS blank download uses dedicated history-free flag, selected month, ODS filename and visible success notice; normal download retains history. Mock fetch only.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

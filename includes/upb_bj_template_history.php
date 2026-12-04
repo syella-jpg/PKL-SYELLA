@@ -2,6 +2,8 @@
 const UPB_T='urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 const UPB_O='urn:oasis:names:tc:opendocument:xmlns:office:1.0';
 const UPB_X='urn:oasis:names:tc:opendocument:xmlns:text:1.0';
+require_once __DIR__.'/upb_bj_columns.php';
+require_once __DIR__.'/upb_bj_group_tables.php';
 function upbRekapFormula(string $formula): string {
  $parts=preg_split('/("(?:[^"]|"")*")/',$formula,-1,PREG_SPLIT_DELIM_CAPTURE);
  foreach($parts as $i=>&$part)if($i%2===0)$part=preg_replace("/(?<![A-Z0-9_])(?:'KESIMPULAN'|KESIMPULAN)(?=\\.)/i","'REKAP'",$part);
@@ -12,6 +14,8 @@ function upbBjXml(string $xml): DOMDocument {
  foreach($d->getElementsByTagNameNS(UPB_T,'table') as $table)if($table->getAttributeNS(UPB_T,'name')==='KESIMPULAN')$table->setAttributeNS(UPB_T,'table:name','REKAP');
  $xp=new DOMXPath($d);$xp->registerNamespace('t',UPB_T);
  foreach($xp->query('//*[@t:formula]') as $cell){$formula=$cell->getAttributeNS(UPB_T,'formula');if(stripos($formula,'KESIMPULAN')!==false)$cell->setAttributeNS(UPB_T,'table:formula',upbRekapFormula($formula));}
+ upbBjNormalizeGroupTables($d);
+ upbBjConvertCodeColumns($d,false);
  return $d;
 }
 function upbBjTables(DOMDocument $doc): array {$out=[];foreach($doc->getElementsByTagNameNS(UPB_T,'table') as $t)$out[$t->getAttributeNS(UPB_T,'name')]=$t;return $out;}
@@ -66,14 +70,14 @@ function upbBjSetFormula(DOMElement $cell,string $formula,float $value): void {
 function upbBjApplySubtotals(DOMElement $table,bool $preserveExisting=false): void {
  $put=static function(DOMElement $cell,string $formula,float $value)use($preserveExisting):void {if($preserveExisting&&$cell->hasAttributeNS(UPB_T,'formula'))return;upbBjSetFormula($cell,$formula,$value);};
  $cells=upbBjCells($table);$rowNodes=[];$r=1;foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rowNodes[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
- $start=null;$subgroups=[];$groups=[];$totals=[];$norm=static fn($s)=>strtoupper(trim(preg_replace('/\s+/',' ',$s)));
+ $start=null;$subgroups=[];$families=[];$groups=[];$totals=[];$norm=static fn($s)=>strtoupper(trim(preg_replace('/\s+/',' ',$s)));
  foreach($cells as $r=>$row){
   $label=$norm($row[1]->textContent??'');
   if($label==='NO.'){$start=$r+2;continue;}
   if($start===null)continue;
   if(preg_match('/^SUB TOTAL GB (.+), SUB KEL\. BARANG (.+)$/',$label,$m)){
    foreach([7=>'G',9=>'I'] as $c=>$letter){$sum=0;for($p=$start;$p<$r;$p++)$sum+=isset($cells[$p][$c])?(float)$cells[$p][$c]->getAttributeNS(UPB_O,'value'):0;$cell=upbBjColumnCell($rowNodes[$r],$c);$put($cell,$r>$start?'SUM([.'.$letter.$start.':.'.$letter.($r-1).'])':'0',$sum);$cells[$r][$c]=$cell;}
-   $subgroups[$m[1]][]=$r;$start=$r+1;
+   $subgroups[$m[1]][]=$r;$family=upbBjRecordFamily($m[1],$m[2]);if($family!==null)$families[$family][]=$r;$start=$r+1;
   }elseif(preg_match('/^SUB TOTAL GB (.+)$/',$label,$m)){
    $parts=$subgroups[$m[1]]??[];
    foreach([7=>'G',9=>'I'] as $c=>$letter){$sum=0;foreach($parts as $p)$sum+=(float)$cells[$p][$c]->getAttributeNS(UPB_O,'value');$cell=upbBjColumnCell($rowNodes[$r],$c);$put($cell,$parts?implode('+',array_map(static fn($p)=>'[.'.$letter.$p.']',$parts)):'0',$sum);$cells[$r][$c]=$cell;}
@@ -85,8 +89,9 @@ function upbBjApplySubtotals(DOMElement $table,bool $preserveExisting=false): vo
  }
  // Follow the group labels when product insertion/deletion moves the final summary.
  $bottom=upbBjBottom($table);$values=[];
- foreach(['FARMASI'=>['ETHICAL','GB1','GB2','GB3','GB4'],'SOBISCO'=>['GB5'],'CANDY'=>['GB6']] as $label=>$keys){if(!isset($bottom[$label]))continue;$refs=[];$sum=0;foreach($groups as $key=>$p)if(in_array(str_replace(' ','',$key),$keys,true)){$refs[]='[.I'.$p.']';$sum+=(float)$cells[$p][9]->getAttributeNS(UPB_O,'value');}$row=(int)substr($bottom[$label]['ref'],1);$put(upbBjColumnCell($rowNodes[$row],9),$refs?implode('+',$refs):'0',$sum);$values[$label]=['row'=>$row,'value'=>$sum];}
- if(isset($bottom['TOTAL'])&&$values){$row=(int)substr($bottom['TOTAL']['ref'],1);$put(upbBjColumnCell($rowNodes[$row],9),implode('+',array_map(static fn($v)=>'[.I'.$v['row'].']',$values)),array_sum(array_column($values,'value')));}
+ foreach(['FARMASI','SOBISCO','CANDY']as $label){if(!isset($bottom[$label]))continue;$parts=$families[$label]??[];$refs=[];$sum=0;foreach($parts as $p){$refs[]='[.I'.$p.']';$sum+=(float)$cells[$p][9]->getAttributeNS(UPB_O,'value');}$row=(int)substr($bottom[$label]['ref'],1);$put(upbBjColumnCell($rowNodes[$row],9),$refs?implode('+',$refs):'0',$sum);$values[$label]=['row'=>$row,'value'=>$sum];}
+ if(isset($bottom['TOTAL'])){$row=(int)substr($bottom['TOTAL']['ref'],1);$refs=[];$sum=0;foreach($totals as $p){$refs[]='[.I'.$p.']';$sum+=(float)$cells[$p][9]->getAttributeNS(UPB_O,'value');}$put(upbBjColumnCell($rowNodes[$row],9),$refs?implode('+',$refs):'0',$sum);}
+
 }
 /** Copy the previous structure and formulas while leaving new product input cells empty. */
 function upbBjCloneMonth(DOMElement $previous,string $name,string $period,string $short): DOMElement {

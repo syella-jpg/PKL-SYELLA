@@ -12,18 +12,18 @@ function upbBjParetoCategory(string $name): ?string {
 /** Group variants within their actual subcategory; terminating subtotal labels tolerate moved product rows. */
 function upbBjParetoData(DOMElement $table,float $limit=0.8): array {
  $cells=upbBjCells($table);$footer=upbBjBottom($table);$footerStart=$footer?min(array_map(static fn($item)=>(int)substr($item['ref'],1),$footer)):PHP_INT_MAX;$all=['FARMASI'=>[],'SOBISCO'=>[],'CANDY'=>[]];$pending=[];$started=false;$skipHeader=false;$category=null;
- $flush=static function(?string $category)use(&$pending,&$all):void{foreach($pending as $record){$group=$category??$record['category'];if($group===null)continue;$family=upbBjParetoFamily($record['name']);if($family==='')continue;if(!isset($all[$group][$family]))$all[$group][$family]=['name'=>$family,'value'=>0.0,'refs'=>[]];$all[$group][$family]['value']+=$record['value'];$all[$group][$family]['refs'][]=$record['ref'];}$pending=[];};
+ $flush=static function(?string $category,?string $fallbackGroup=null)use(&$pending,&$all):void{foreach($pending as $record){$group=upbBjRecordFamily($record['gb']??$fallbackGroup??'',(string)($record['category']??''))??$category??$record['category'];if($group===null)continue;$family=upbBjParetoFamily($record['name']);if($family==='')continue;if(!isset($all[$group][$family]))$all[$group][$family]=['name'=>$family,'value'=>0.0,'refs'=>[]];$all[$group][$family]['value']+=$record['value'];$all[$group][$family]['refs'][]=$record['ref'];}$pending=[];};
  foreach($cells as $r=>$row){$label=strtoupper(trim(preg_replace('/\s+/',' ',$row[1]->textContent??'')));
   if($label==='NO.'){$started=true;$skipHeader=true;continue;}if(!$started)continue;
   if($r>=$footerStart){$flush(null);break;}
   if($skipHeader){$skipHeader=false;if(strtoupper(trim($row[6]->textContent??''))==='NAMA')continue;}
-  if(preg_match('/^SUB TOTAL GB .+, SUB KEL\. BARANG (.+)$/',$label,$match)){$flush(upbBjParetoCategory($match[1]));$category=null;continue;}
+  if(preg_match('/^SUB TOTAL GB (.+), SUB KEL\. BARANG (.+)$/',$label,$match)){$flush(upbBjParetoCategory($match[2]),upbBjCanonicalGroup($match[1]));$category=null;continue;}
   if(preg_match('/^SUB TOTAL GB /',$label)){$flush(null);$category=null;continue;}
   if($label==='TOTAL'){$flush(null);break;}
   $declared=upbBjParetoCategory($row[3]->textContent??'');if($declared!==null)$category=$declared;
   $name=trim($row[6]->textContent??'');$cell=$row[9]??null;$raw=$cell?$cell->getAttributeNS(UPB_O,'value'):'';
   if($name===''||$raw===''||!is_numeric($raw)||!is_finite((float)$raw))continue;
-  $pending[]=['name'=>$name,'value'=>(float)$raw,'ref'=>'I'.$r,'category'=>$category];
+  $pending[]=['name'=>$name,'value'=>(float)$raw,'ref'=>'I'.$r,'category'=>$category,'gb'=>upbBjCanonicalGroup($row[2]->textContent??'')];
  }
  $bottom=upbBjBottom($table);$result=[];
  foreach($all as $group=>$families){$denominator=isset($bottom[$group])?(float)$bottom[$group]['value']:0;$totalRefs=[];$sum=0.0;foreach($families as $family){$sum+=$family['value'];$totalRefs=array_merge($totalRefs,$family['refs']);}
