@@ -1,4 +1,4 @@
-const fs=require('fs'),vm=require('vm'),assert=require('assert'),X=require('../dashboard/assets/vendor/sheetjs/xlsx-0.20.3.full.min.js');
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),X=require('../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 const window={XLSX:X},ctx={window,location:{protocol:'file:'},document:{},URL,TextEncoder,TextDecoder,Uint8Array};vm.runInNewContext(fs.readFileSync('dashboard/report-templates.js','utf8'),ctx);
 const b=X.utils.book_new();X.utils.book_append_sheet(b,X.utils.aoa_to_sheet([['Title']]),'LAPORAN');window.appendUnitSellOutReportTable(b,'2026-11');window.appendSalesMnjReportTable(b,'2026-11');
 const s=b.Sheets.LAPORAN,grid=X.utils.sheet_to_json(s,{header:1}),first=grid.findIndex(r=>r[0]==='REVENUE KONIMEX (UNIT) – SELL OUT');
