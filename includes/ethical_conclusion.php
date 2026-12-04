@@ -3,12 +3,13 @@
 function refreshEthicalConclusion(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $period): void {
     $year=(int)substr($period,0,4);$month=(int)substr($period,5,2);$source=$book->getSheetByName('PRODUK NAS');
     if(!$source)throw new InvalidArgumentException('Sheet PRODUK NAS tidak ditemukan.');
-    $layouts=locateEthicalProductTables($source,$year,true,true);
+    $withReal=$book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()!=='KONIMEX_ETHICAL_SOURCE_V7';
+    $layouts=locateEthicalProductTables($source,$year,$withReal,true);
     foreach (['REKAP', 'KESIMPULAN'] as $name) { $old=$book->getSheetByName($name);if($old)$book->removeSheetByIndex($book->getIndex($old)); }
     $s=new \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet($book,'REKAP');$book->addSheet($s);
     $s->setCellValue('A1','KESIMPULAN ETHICAL '.$year);$s->mergeCells('A1:O1');$s->setCellValue('A2','PERIODE '.$period.' · UNIT dan HNA (Rupiah penuh) · Nilai bulanan, bukan kumulatif.');$s->mergeCells('A2:O2');
     $labels=ethicalProductLabels($year);$months=unitSellOutInputMonths();$r=4;
-    foreach(['unit'=>'TARGET UNIT','hna'=>'TARGET HNA','actual_unit'=>'REAL UNIT','actual_hna'=>'REAL HNA'] as $metric=>$title){
+    foreach(($withReal?['unit'=>'TARGET UNIT','hna'=>'TARGET HNA','actual_unit'=>'REAL UNIT','actual_hna'=>'REAL HNA']:['unit'=>'TARGET UNIT','hna'=>'TARGET HNA']) as $metric=>$title){
         $s->setCellValue('A'.$r,'RINGKASAN '.$title);$s->mergeCells('A'.$r.':O'.$r);$s->getStyle('A'.$r.':O'.$r)->getFill()->setFillType('solid')->getStartColor()->setARGB('FF345C50');$s->getStyle('A'.$r.':O'.$r)->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');$r++;
         $s->fromArray([['SUBTOTAL PRODUK NAS',...$months,'YTD '.$months[$month-1],'TOTAL FY']],null,'A'.$r);$s->getStyle('A'.$r.':O'.$r)->getFont()->setBold(true);$s->getStyle('A'.$r.':O'.$r)->getFill()->setFillType('solid')->getStartColor()->setARGB('FF8FC9F4');$r++;$first=$r;
         foreach($layouts as $kind=>$layout){

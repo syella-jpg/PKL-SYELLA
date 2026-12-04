@@ -1,7 +1,7 @@
 <?php
 /** Shared Ethical product input, with independent TARGET and REAL UNIT/HNA. */
 function ethicalSourceRows(): array {return ['unit'=>['existing'=>8,'streamline'=>9,'np_previous'=>10,'np_current'=>11],'hna'=>['existing'=>22,'streamline'=>23,'np_previous'=>24,'np_current'=>25]];}
-function isEthicalSourceTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book): bool {return in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_ETHICAL_SOURCE_V1','KONIMEX_ETHICAL_SOURCE_V2','KONIMEX_ETHICAL_SOURCE_V3','KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6'],true);}
+function isEthicalSourceTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book): bool {return in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_ETHICAL_SOURCE_V1','KONIMEX_ETHICAL_SOURCE_V2','KONIMEX_ETHICAL_SOURCE_V3','KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6','KONIMEX_ETHICAL_SOURCE_V7'],true);}
 function buildEthicalSubtotalTemplate(string $period): \PhpOffice\PhpSpreadsheet\Spreadsheet {
     if(!preg_match('/^(20\d{2})-(0[1-9]|1[0-2])$/D',$period,$match))throw new InvalidArgumentException('Periode ETHICAL tidak valid.');
     $year=(int)$match[1];$month=(int)$match[2];$months=unitSellOutInputMonths();$book=new \PhpOffice\PhpSpreadsheet\Spreadsheet();$sheet=$book->getActiveSheet();$sheet->setTitle('PRODUK NAS');$sheet->setShowGridlines(false);
@@ -45,7 +45,7 @@ function ethicalSourceSummary(array $inputs): array {
     return $summary;
 }
 function parseEthicalSourceTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $period): array {
-    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_ETHICAL_SOURCE_V2','KONIMEX_ETHICAL_SOURCE_V3','KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6'],true))return parseEthicalProductSource($book,$period);
+    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_ETHICAL_SOURCE_V2','KONIMEX_ETHICAL_SOURCE_V3','KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6','KONIMEX_ETHICAL_SOURCE_V7'],true))return parseEthicalProductSource($book,$period);
     $year=(int)substr($period,0,4);if(!isEthicalSourceTemplate($book)||(int)$book->getSheetByName('_TEMPLATE')->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template ETHICAL berbeda dari periode upload.');
     $sheet=$book->getSheetByName('PRODUK NAS');if(!$sheet)throw new InvalidArgumentException('Sheet PRODUK NAS tidak ditemukan.');$inputs=[];$hasValue=false;
     $labels=['existing'=>'TOTAL EXISTING','streamline'=>'TOTAL STREAMLINE','np_previous'=>'TOTAL NP '.($year-1),'np_current'=>'TOTAL NP '.$year];
@@ -104,7 +104,14 @@ function saveEthicalSource(mysqli $conn,string $period,array $data): void {
     if($saved){
         $previous=json_decode($saved['payload'],true,512,JSON_THROW_ON_ERROR);$incoming=$data['inputs'];
         if(!isset($previous['_products']))unset($incoming['_products']);
-        assertRawActualPeriod($period,ethicalActualPeriodValues($previous),ethicalActualPeriodValues($incoming));
+        $beforeActual=ethicalActualPeriodValues($previous);$afterActual=ethicalActualPeriodValues($incoming);
+        if(!array_key_exists('actual_unit',$incoming)){
+            $onlyPromotion=static fn($key)=>str_starts_with($key,'promotion:');
+            $beforeActual=array_filter($beforeActual,$onlyPromotion,ARRAY_FILTER_USE_KEY);
+            $afterActual=array_filter($afterActual,$onlyPromotion,ARRAY_FILTER_USE_KEY);
+            foreach(['actual_unit','actual_hna'] as $metric)if(isset($previous[$metric]))$data['inputs'][$metric]=$previous[$metric];
+        }
+        assertRawActualPeriod($period,$beforeActual,$afterActual);
     }
     $year=$data['year'];$payload=json_encode($data['inputs'],JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION);
     $q=$conn->prepare('INSERT INTO `template ethical` (report_year,payload,source_period) VALUES (?,?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),source_period=VALUES(source_period)');$q->bind_param('iss',$year,$payload,$period);$q->execute();$q->close();

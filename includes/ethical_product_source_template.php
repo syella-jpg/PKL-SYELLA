@@ -18,7 +18,7 @@ function buildEthicalSourceTemplate(string $period,array $capacities=[]): \PhpOf
     $year=(int)$m[1];$month=(int)$m[2];$months=unitSellOutInputMonths();
     $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet();$s=$book->getActiveSheet();$s->setTitle('PRODUK NAS');$s->setShowGridlines(false);
     $book->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
-    foreach([1=>'ETHICAL — TARGET UNIT & HNA — TAHUN '.$year,2=>'PERIODE LAPORAN: '.$months[$month-1].' '.$year,3=>'Isi nama produk dan TARGET dan REAL UNIT/HNA per bulan pada sel kuning. Subtotal dan ringkasan dihitung otomatis.',4=>'Upload sekali di ETHICAL untuk menyimpan TARGET dan REAL UNIT/HNA. Baris produk boleh ditambah atau dikurangi.'] as $r=>$label){$s->setCellValue('A'.$r,$label);$s->mergeCells('A'.$r.':AB'.$r);}
+    foreach([1=>'ETHICAL — TARGET UNIT & HNA — TAHUN '.$year,2=>'PERIODE LAPORAN: '.$months[$month-1].' '.$year,3=>'Isi nama produk dan TARGET UNIT/HNA per bulan pada sel kuning. Subtotal dan ringkasan dihitung otomatis.',4=>'Upload sekali di ETHICAL untuk menyimpan TARGET UNIT/HNA. Baris produk boleh ditambah atau dikurangi.'] as $r=>$label){$s->setCellValue('A'.$r,$label);$s->mergeCells('A'.$r.':AB'.$r);}
     $s->getStyle('A1')->getFont()->setSize(19)->setBold(true);$s->getRowDimension(1)->setRowHeight(36);
     $s->getColumnDimension('A')->setWidth(8);$s->getColumnDimension('B')->setWidth(20);$s->getColumnDimension('C')->setWidth(36);
     for($c=4;$c<=59;$c++)$s->getColumnDimensionByColumn($c)->setWidth(17);
@@ -55,12 +55,26 @@ function buildEthicalSourceTemplate(string $period,array $capacities=[]): \PhpOf
         for($r=$block['first'];$r<=$block['last'];$r++)for($m=0;$m<12;$m++)foreach([0,2] as $offset){$unit=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(5+$m*4+$offset);$s->setCellValue([6+$m*4+$offset,$r],'=D'.$r.'*'.$unit.$r);$s->getStyle(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(6+$m*4+$offset).$r)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFEAF1FF');}
     }
     $s->setCellValue('A3','Isi nama produk, Kategori, HNA produk, dan UNIT bulanan. HNA bulanan = HNA produk × UNIT.');$s->freezePane('E10');$s->setSelectedCell('B10');
+    // V7 keeps TARGET UNIT/HNA only, including YTD and full-year totals.
+    // Rebuild horizontal headers explicitly: deleting columns can expand merged ranges.
+    foreach($s->getMergeCells() as $range){
+        [$start,$end]=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::rangeBoundaries($range);
+        foreach($blocks as $block)if($start[0]>=5&&$start[1]>=$block['header']&&$end[1]<=$block['header']+2){$s->unmergeCells($range);break;}
+    }
+    for($group=13;$group>=0;$group--)$s->removeColumn(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(7+$group*4),2);
+    foreach($blocks as $block)foreach([...$months,'YTD '.$months[$month-1],'TOTAL FY'] as $i=>$label){
+        $column=5+$i*2;$left=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column);$right=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column+1);$header=$block['header'];
+        $s->setCellValue([$column,$header],$label);$s->setCellValue([$column+1,$header],null);$s->mergeCells($left.$header.':'.$right.$header);
+        $s->setCellValue([$column,$header+1],'TARGET');$s->setCellValue([$column+1,$header+1],null);$s->mergeCells($left.($header+1).':'.$right.($header+1));
+        $s->setCellValue([$column,$header+2],'UNIT');$s->setCellValue([$column+1,$header+2],'HNA');
+    }
+    $meta->setCellValue('A1','KONIMEX_ETHICAL_SOURCE_V7');
     require_once __DIR__.'/ethical_conclusion.php';refreshEthicalConclusion($book,$period);require_once __DIR__.'/ethical_promotion_template.php';addEthicalPromotionSheet($book,$period);return $book;
 }
 function parseEthicalProductSource(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $period): array {
     $year=(int)substr($period,0,4);if((int)$book->getSheetByName('_TEMPLATE')->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template ETHICAL berbeda dari periode upload.');
     $s=$book->getSheetByName('PRODUK NAS');if(!$s)throw new InvalidArgumentException('Sheet PRODUK NAS tidak ditemukan.');
-    $version=$book->getSheetByName('_TEMPLATE')->getCell('A1')->getValue();$priced=$version==='KONIMEX_ETHICAL_SOURCE_V6';$withReal=in_array($version,['KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6'],true);$metrics=$withReal?['unit'=>0,'hna'=>1,'actual_unit'=>2,'actual_hna'=>3]:['unit'=>0,'hna'=>1];
+    $version=$book->getSheetByName('_TEMPLATE')->getCell('A1')->getValue();$priced=in_array($version,['KONIMEX_ETHICAL_SOURCE_V6','KONIMEX_ETHICAL_SOURCE_V7'],true);$withReal=in_array($version,['KONIMEX_ETHICAL_SOURCE_V4','KONIMEX_ETHICAL_SOURCE_V5','KONIMEX_ETHICAL_SOURCE_V6'],true);$metrics=$withReal?['unit'=>0,'hna'=>1,'actual_unit'=>2,'actual_hna'=>3]:['unit'=>0,'hna'=>1];
     $inputs=[];$products=[];$any=false;$labels=ethicalProductLabels($year);
     foreach(locateEthicalProductTables($s,$year,$withReal,$priced) as $kind=>$b){
         foreach($metrics as $metric=>$offset)$inputs[$metric][$kind]=array_fill(0,12,null);
@@ -80,7 +94,7 @@ function parseEthicalProductSource(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,s
         }
     }
     require_once __DIR__.'/ethical_promotion_template.php';$promotion=readEthicalPromotionSheet($book,$period);if($promotion!==null){$inputs['_promotion']=$promotion;foreach($promotion as $row)foreach($row as $v)if($v!==null)$any=true;}
-    if(!$any)throw new InvalidArgumentException('Template ETHICAL masih kosong. Isi minimal satu nilai TARGET atau REAL UNIT/HNA.');
+    if(!$any)throw new InvalidArgumentException('Template ETHICAL masih kosong. Isi minimal satu nilai TARGET UNIT atau HNA.');
     $inputs['_products']=$products;return ['year'=>$year,'inputs'=>$inputs,'summary'=>ethicalSourceSummary($inputs)];
 }
 function buildEthicalSourceWithHistory(string $period,?array $record): \PhpOffice\PhpSpreadsheet\Spreadsheet {
@@ -88,11 +102,11 @@ function buildEthicalSourceWithHistory(string $period,?array $record): \PhpOffic
     $inputs=$eligible?json_decode($record['payload'],true,512,JSON_THROW_ON_ERROR):[];$capacities=[];
     foreach(($inputs['_products']??[]) as $kind=>$products)$capacities[$kind]=max($kind==='existing'?100:50,count($products));
     $book=buildEthicalSourceTemplate($period,$capacities);if(!$eligible)return $book;$s=$book->getSheetByName('PRODUK NAS');
-    foreach(locateEthicalProductTables($s,(int)substr($period,0,4),true,true) as $kind=>$b){
+    foreach(locateEthicalProductTables($s,(int)substr($period,0,4),false,true) as $kind=>$b){
         $products=$inputs['_products'][$kind]??null;
         if($products===null){$products=[['code'=>'','name'=>'Subtotal tersimpan sebelumnya','unit'=>$inputs['unit'][$kind]??array_fill(0,12,null),'hna'=>$inputs['hna'][$kind]??array_fill(0,12,null),'actual_unit'=>$inputs['actual_unit'][$kind]??array_fill(0,12,null),'actual_hna'=>$inputs['actual_hna'][$kind]??array_fill(0,12,null)]];}
         if(count($products)>$b['last']-$b['first']+1)throw new RuntimeException('Jumlah produk ETHICAL tersimpan melebihi kapasitas kelompok '.$kind.'.');
-        foreach($products as $i=>$p){$r=$b['first']+$i;$s->setCellValueExplicit([$b['columns']['name'],$r],$p['name'],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);$s->setCellValueExplicit([$b['columns']['category'],$r],$p['category']??'',\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);if(isset($p['price']))$s->setCellValue([$b['columns']['price'],$r],$p['price']);foreach(['unit'=>0,'hna'=>1,'actual_unit'=>2,'actual_hna'=>3] as $metric=>$offset)foreach(($p[$metric]??array_fill(0,12,null)) as $m=>$v)if($v!==null&&($offset%2===0||!isset($p['price'])))$s->setCellValue([$b['columns']['months'][$m][$metric],$r],(float)$v);}
+        foreach($products as $i=>$p){$r=$b['first']+$i;$s->setCellValueExplicit([$b['columns']['name'],$r],$p['name'],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);$s->setCellValueExplicit([$b['columns']['category'],$r],$p['category']??'',\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);if(isset($p['price']))$s->setCellValue([$b['columns']['price'],$r],$p['price']);foreach(['unit'=>0,'hna'=>1] as $metric=>$offset)foreach(($p[$metric]??array_fill(0,12,null)) as $m=>$v)if($v!==null&&($offset%2===0||!isset($p['price'])))$s->setCellValue([$b['columns']['months'][$m][$metric],$r],(float)$v);}
     }
     refreshEthicalConclusion($book,$period);addEthicalPromotionSheet($book,$period,$inputs['_promotion']??[]);return $book;
 }

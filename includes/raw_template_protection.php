@@ -85,11 +85,12 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
     }
     if ($section === 'ETHICAL' && ($sheet = $book->getSheetByName('PRODUK NAS'))) {
         $sheet->getStyle($sheet->calculateWorksheetDimension())->getProtection()->setLocked('unprotected');
-        foreach (locateEthicalProductTables($sheet, (int)substr($period,0,4), true, true) as $layout) {
+        $withReal=$book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()!=='KONIMEX_ETHICAL_SOURCE_V7';
+        foreach (locateEthicalProductTables($sheet, (int)substr($period,0,4), $withReal, true) as $layout) {
             // Price is shared by target and realization; changes would also change target HNA.
             $columns = $january?[]:[$layout['columns']['price']];
             if(!$january)foreach ($layout['columns']['months'] as $metrics) foreach (['unit','hna'] as $metric) $columns[] = $metrics[$metric];
-            foreach ($layout['columns']['months'] as $month=>$metrics) if($month!==$selectedMonth-1) foreach(['actual_unit','actual_hna'] as $metric)$columns[]=$metrics[$metric];
+            foreach ($layout['columns']['months'] as $month=>$metrics) if($withReal&&$month!==$selectedMonth-1) foreach(['actual_unit','actual_hna'] as $metric)$columns[]=$metrics[$metric];
             foreach (array_unique($columns) as $column) {
                 $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($column);
                 $sheet->getStyle($letter.'1:'.$letter.$sheet->getHighestRow())->getProtection()->setLocked('protected');
