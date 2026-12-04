@@ -14,4 +14,12 @@ $style=null;foreach($d->getElementsByTagNameNS('urn:oasis:names:tc:opendocument:
 reportCheck($style!==null,'Report numeric style exists');$properties=$style->getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0','table-cell-properties')->item(0);reportCheck($properties&&$properties->getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','border')==='0.5pt solid #000000','Numeric style directly defines full table borders');
 foreach([11,12,13,14,18,19,20,21] as $r)foreach(array_merge([10],range(12,24)) as $c)reportCheck(upbBjColumnCell($rowNodes[$r],$c)->getAttributeNS(UPB_T,'style-name')==='UPBReportNumber','Filled and empty summary cells retain borders');
 foreach([[9,9],[9,12],[16,9],[16,12]] as [$r,$c])reportCheck($cells[$r][$c]->getElementsByTagNameNS(UPB_X,'p')->length===1,'Titles use visible ODF paragraphs');
+$columnWidths=[];$styleNs='urn:oasis:names:tc:opendocument:xmlns:style:1.0';
+foreach($d->getElementsByTagNameNS($styleNs,'style') as $style){$name=$style->getAttributeNS($styleNs,'name');if(str_starts_with($name,'UPBReportColumn'))$columnWidths[$name]=$style->getElementsByTagNameNS($styleNs,'table-column-properties')->item(0)->getAttributeNS($styleNs,'column-width');}
+reportCheck($columnWidths['UPBReportColumn5']==='6cm','Product name has a readable dedicated width');
+reportCheck(count($columnWidths)===9,'All nine detail columns explicitly sized');
+$detailStyles=0;foreach($d->getElementsByTagNameNS($styleNs,'style') as $style)if(str_starts_with($style->getAttributeNS($styleNs,'name'),'UPBDetailFrame')){
+ $detailStyles++;reportCheck($style->getElementsByTagNameNS($styleNs,'table-cell-properties')->item(0)->getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','border')==='0.6pt solid #36536B','Detail borders explicitly saved');
+}
+reportCheck($detailStyles>0,'Detail styles retained after trimming');
 file_put_contents('/tmp/upb-database-report-test.ods',$out);echo "PASS: database-sourced current/prior summaries, chronological monthly blocks, previous rows hidden, latest visible, shifted formulas and period-aware Pareto area.\n";

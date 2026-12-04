@@ -198,7 +198,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="report-api-cache.js?v=account-scope-20261125"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="assets/vendor/sheetjs/xlsx-0.20.3.full.min.js"></script>
 <script src="ratio-biaya-report.js?v=ethical-budget-promotion-20261201"></script>
 <script src="sell-out-in-unit-report.js?v=ratios-20261102"></script>
 <script src="sell-out-in-rupiah-report.js?v=ratio-growth-20261102"></script>
@@ -209,7 +209,7 @@
 <script src="mtm-appendix.js?v=right-percent-cells-20261103"></script>
 <script src="ods-formula-references.js?v=ratio-upb-20261130"></script>
 <script src="ratio-upb-report.js?v=20261130"></script>
-<script src="report-templates.js?v=scoped-service-20261202"></script>
+<script src="report-templates.js?v=complete-table-frame-20261204b"></script>
 <link rel="stylesheet" href="revenue-so-detail.css?v=wide-pair-20261124">
 <script src="chart-hover.js?v=detail-ready-20261201"></script>
 <script src="revenue-so-detail.js?v=users-20261201b"></script>
@@ -1133,7 +1133,10 @@
         const corporate = row[1] === "CORPORATE";
         for (let c = 0; c < 14; c++) {
           const address = XLSX.utils.encode_cell({ r: index, c });
-          if (worksheet[address]) worksheet[address].s = {
+          // Materialize every cell, including the final blank MTM contribution cells.
+          if (!worksheet[address]) worksheet[address] = { t: "s", v: "" };
+          worksheet[address].s = {
+            border: headerStyle.border,
             font: { bold: section, italic: !corporate },
             fill: { fgColor: { rgb: corporate || index === 2 || index === 3 ? "DDE8CF" : section ? "FFF7DF" : "FFFFFF" } }
           };

@@ -135,7 +135,7 @@
             opening=/table:formula=/.test(opening)?opening.replace(/table:formula="[^"]*"/,'table:formula="'+formula+'"'):opening.replace(/(\/?>)$/,' table:formula="'+formula+'"$1');
           }
           if(percent&&typeof reportCell.v==='number')opening=opening.replace(/office:value-type="[^"]*"/,'office:value-type="percentage"');
-          let output=cell.replace(tag,opening);
+          let output=cell.replace(tag,()=>opening);
           if(percent&&typeof reportCell.v==='number')output=output.replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+(reportCell.v*100).toFixed(2)+'%</text:p>');
           if(integer&&typeof reportCell.v==='number')output=output.replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+reportCell.v.toLocaleString('en-US',{maximumFractionDigits:0})+'</text:p>');
           return output;
@@ -2438,26 +2438,26 @@
     const border=Object.fromEntries(["top","bottom","left","right"].map((side)=>[side,{style:"thin",color:{rgb:"000000"}}]));
     const merges=sheet["!merges"]||(sheet["!merges"]=[]),heights=sheet["!rows"]||(sheet["!rows"]=[]);
     const put=(row,values,fill="FFFFFF",header=false)=>{
-      for(let c=0;c<10;c++)sheet[utils.encode_cell({r:row,c})]={t:"s",v:values[c]??"",s:{
+      for(let c=0;c<12;c++)sheet[utils.encode_cell({r:row,c})]={t:"s",v:values[c]??"",s:{
         font:{name:"Arial",sz:header?10:11,bold:header,color:{rgb:"000000"}},
         fill:{fgColor:{rgb:fill}},border,
         alignment:{horizontal:header?"center":"left",vertical:"center",wrapText:true}
       }};
     };
     sheet[utils.encode_cell({r:first,c:0})]={t:"s",v:title,s:{font:{name:"Arial",sz:16,bold:true},alignment:{horizontal:"left",vertical:"center"}}};
-    merges.push({s:{r:first,c:0},e:{r:first,c:9}});heights[first]={hpt:28};
-    put(first+1,["No","Parameter","Ach Last Year ("+prior+")","","Target "+year,"","Achievement "+year,"% Achievement "+year,"","Growth"],"8FC9F4",true);
-    put(first+2,["","","Full Year",ytd,"Full Year",ytd,ytd,ytd,"FY",ytd],"8FC9F4",true);
+    merges.push({s:{r:first,c:0},e:{r:first,c:11}});heights[first]={hpt:28};
+    put(first+1,["No","Parameter","Ach Last Year ("+prior+")","","Target "+year,"","Achievement "+year,"% Achievement "+year,"","Growth","Contribution",""],"8FC9F4",true);
+    put(first+2,["","","Full Year",ytd,"Full Year",ytd,ytd,ytd,"FY",ytd,"vs Divisi","vs Corporate"],"8FC9F4",true);
     heights[first+1]={hpt:24};heights[first+2]={hpt:24};
     for(const c of [0,1])merges.push({s:{r:first+1,c},e:{r:first+2,c}});
-    for(const c of [2,4,7])merges.push({s:{r:first+1,c},e:{r:first+1,c:c+1}});
+    for(const c of [2,4,7,10])merges.push({s:{r:first+1,c},e:{r:first+1,c:c+1}});
     const labels=["CORPORATE","","PHARMA","GB 1","GB 4","","HCE","GB 2","GB 3","","FOOD","GB 5","GB 6","","ETHICAL","","INTERNATIONAL BUSINESS"];
     labels.forEach((label,i)=>{
       const row=first+3+i,section=["PHARMA","HCE","FOOD","ETHICAL","INTERNATIONAL BUSINESS"].includes(label);
       put(row,["",label],label==="CORPORATE"?"DDE8CF":section?"FFF7DF":"FFFFFF");heights[row]={hpt:20};
       if(label){const cell=sheet[utils.encode_cell({r:row,c:1})];cell.s.font.bold=true;cell.s.font.italic=true;}
     });
-    sheet["!ref"]=utils.encode_range({s:range.s,e:{r:first+2+labels.length,c:Math.max(range.e.c,9)}});
+    sheet["!ref"]=utils.encode_range({s:range.s,e:{r:first+2+labels.length,c:Math.max(range.e.c,11)}});
   };
 
   global.appendUnitSellInReportTable = function (workbook, period) {
@@ -4918,5 +4918,102 @@
     } else {
       workbook.Sheets[TEMPLATE_NAME] = sheet;
     }
+  };
+  // Apply real cell borders after all native sheets and number styles are restored.
+  // Derive from the existing ODF style: values, formulas and number formats stay intact.
+  global.addReportTableBorders=function(zip,workbook){
+    const X=global.XLSX,entry=X.CFB.find(zip,'content.xml');if(!entry)return;
+    let xml=new TextDecoder().decode(entry.content);const styles=new Map();
+    const opening=cell=>cell.match(/^<[^>]*>/)[0];
+    const count=(tag,key)=>Number(tag.match(new RegExp(key+'="(\\d+)"'))?.[1]||1);
+    const bordered=cell=>{
+      const tag=opening(cell),parent=tag.match(/table:style-name="([^"]*)"/)?.[1]||'Default';
+      if(!styles.has(parent))styles.set(parent,'ReportGrid'+styles.size);
+      const name=styles.get(parent),next=/table:style-name=/.test(tag)?tag.replace(/table:style-name="[^"]*"/,'table:style-name="'+name+'"'):tag.replace(/(\/?>)$/,' table:style-name="'+name+'"$1');
+      return cell.replace(tag,()=>next);
+    };
+    xml=xml.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
+      const tableName=opening(table).match(/table:name="([^"]*)"/)?.[1];
+      const escape=value=>value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const sheetName=workbook?.SheetNames?.find(name=>escape(name)===tableName),sheet=workbook?.Sheets?.[sheetName];
+      const frames=new Map();
+      if(sheet)for(const [address,cell] of Object.entries(sheet))if(address[0]!=='!'&&cell?.s?.border){
+        const {r,c}=X.utils.decode_cell(address),bounds=frames.get(r)||[c,c];bounds[0]=Math.min(bounds[0],c);bounds[1]=Math.max(bounds[1],c);frames.set(r,bounds);
+      }
+      // Some source rows omit styles on their final empty contribution cells.
+      // Carry the declared header width through the remaining rows of that table.
+      if(sheetName==='LAPORAN'){
+        const rowCells=new Map();
+        for(const [address,cell] of Object.entries(sheet))if(address[0]!=='!'&&cell){
+          const {r,c}=X.utils.decode_cell(address);if(!rowCells.has(r))rowCells.set(r,[]);rowCells.get(r).push([c,cell]);
+        }
+        let tableBounds=null;
+        for(const [r,cells] of [...rowCells].sort((a,b)=>a[0]-b[0])){
+          const labels=cells.filter(([,cell])=>typeof cell.v==='string'&&cell.v.trim()).map(([,cell])=>cell.v.trim().toUpperCase());
+          if(labels.includes('PARAMETER')&&labels.some(v=>/^NO\.?$/.test(v)))tableBounds=frames.get(r)||null;
+          else if(labels.length===1&&(sheet['!merges']||[]).some(merge=>merge.s.r===r&&merge.e.r===r&&merge.s.c===0&&merge.e.c>=9))tableBounds=null;
+          if(tableBounds){const bounds=frames.get(r)||tableBounds;frames.set(r,[Math.min(bounds[0],tableBounds[0]),Math.max(bounds[1],tableBounds[1])]);}
+        }
+      }
+      let rowIndex=0;
+      return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,row=>{
+      const frame=frames.get(rowIndex);rowIndex+=count(opening(row),'table:number-rows-repeated');
+      const pattern=/<table:(table-cell|covered-table-cell)\b[^>]*?(?:\/>|>[\s\S]*?<\/table:\1>)/g;
+      let column=0;const filled=[];
+      for(const match of row.matchAll(pattern)){
+        const cell=match[0],tag=opening(cell),repeat=count(tag,'table:number-columns-repeated');
+        if(match[1]==='table-cell'&&(/office:value=|office:string-value=|table:formula=/.test(tag)||/<text:p\b[^>]*>[^<\s]/.test(cell))){
+          filled.push([column,column+repeat-1+count(tag,'table:number-columns-spanned')-1]);
+        }
+        column+=repeat;
+      }
+      // Leave titles and surrounding whitespace alone; frame tabular rows only.
+      if(!frame&&filled.length<2)return row;
+      const first=frame?frame[0]:filled[0][0],last=frame?frame[1]:filled[filled.length-1][1];column=0;
+      let framedRow=row.replace(pattern,cell=>{
+        const tag=opening(cell),repeat=count(tag,'table:number-columns-repeated'),start=column;column+=repeat;
+        if(column<=first||start>last)return cell;
+        const parts=[...new Set([start,Math.max(start,first),Math.min(column,last+1),column])].sort((a,b)=>a-b);let out='';
+        for(let i=0;i<parts.length-1;i++){
+          const n=parts[i+1]-parts[i];if(!n)continue;
+          let piece=cell.replace(/ table:number-columns-repeated="\d+"/,'');
+          if(n>1)piece=piece.replace(/^(<[^>]*?)(\/?>)/,'$1 table:number-columns-repeated="'+n+'"$2');
+          out+=parts[i]>=first&&parts[i]<=last?bordered(piece):piece;
+        }
+        return out;
+      });
+      // SheetJS omits trailing blank cells entirely on the final rows.
+      // Materialize them before applying the border so the table reaches its edge.
+      if(frame&&column<=last){
+        let tail='';for(let c=column;c<=last;c++)tail+=c>=first?bordered('<table:table-cell/>'):'<table:table-cell/>';
+        if(/\/\s*>$/.test(framedRow))framedRow=framedRow.replace(/\/\s*>$/,()=> '>'+tail+'</table:table-row>');
+        else framedRow=framedRow.replace('</table:table-row>',()=>tail+'</table:table-row>');
+      }
+      return framedRow;
+    });});
+    if(!styles.size)return;
+    const borderProperties='fo:border="0.6pt solid #36536B" fo:border-top="0.6pt solid #36536B" fo:border-bottom="0.6pt solid #36536B" fo:border-left="0.6pt solid #36536B" fo:border-right="0.6pt solid #36536B"';
+    const definitions=new Map(),stylesEntry=X.CFB.find(zip,'styles.xml');
+    for(const source of [stylesEntry?new TextDecoder().decode(stylesEntry.content):'',xml])for(const match of source.matchAll(/<style:style\b[^>]*?(?:\/>|>[\s\S]*?<\/style:style>)/g)){
+      const name=match[0].match(/style:name="([^"]+)"/)?.[1];if(name)definitions.set(name,match[0]);
+    }
+    const defs=Array.from(styles,([parent,name])=>{
+      // Automatic ODF styles cannot inherit other automatic styles reliably in Calc.
+      // Copy the original definition, including its number format, font and alignment.
+      let definition=definitions.get(parent)||'<style:style style:name="Default" style:family="table-cell"></style:style>';
+      definition=definition.replace(/style:name="[^"]*"/,'style:name="'+name+'"');
+      if(definition.endsWith('/>'))definition=definition.slice(0,-2)+'></style:style>';
+      if(/<style:table-cell-properties\b/.test(definition))definition=definition.replace(/<style:table-cell-properties\b[^>]*>/,tag=>tag.replace(/ fo:border(?:-(?:top|bottom|left|right))?="[^"]*"/g,'').replace(/(\/?>)$/,' '+borderProperties+'$1'));
+      else definition=definition.replace('</style:style>','<style:table-cell-properties '+borderProperties+'/></style:style>');
+      return definition;
+    }).join('');
+    xml=xml.replace('</office:automatic-styles>',defs+'</office:automatic-styles>');
+    X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+  };
+  const writeReportBeforeBorders=global.writeMtmOds;
+  global.writeMtmOds=function(workbook){
+    const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
+    global.addReportTableBorders(zip,workbook);
+    return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})).buffer;
   };
 })(window);

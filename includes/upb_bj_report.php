@@ -24,6 +24,29 @@ function buildUpbBjReportOds(string $period,?string $current=null,?string $prior
   $auto->appendChild(upbBjFragment($doc,$format.upbBjParetoStyles()));
   $report=$doc->importNode(array_values(upbBjTables($layout))[0],true);$report->setAttributeNS(UPB_T,'table:name','UPB BJ kx');$rows=[];$r=1;
   foreach(iterator_to_array($report->childNodes) as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){if($r>21)$report->removeChild($node);else $rows[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+  // Shared report columns must also accommodate the detailed product table below.
+  foreach(iterator_to_array($report->childNodes) as $node)if($node instanceof DOMElement&&$node->localName==='table-column')$report->removeChild($node);
+  $widths=[1.2,2.0,2.5,1.5,1.5,6.0,2.7,2.0,3.2];
+  foreach($widths as $index=>$width){
+   $name='UPBReportColumn'.$index;
+   $auto->appendChild(upbBjFragment($doc,'<style:style style:name="'.$name.'" style:family="table-column"><style:table-column-properties style:column-width="'.$width.'cm"/></style:style>'));
+   $column=$doc->createElementNS(UPB_T,'table:table-column');$column->setAttributeNS(UPB_T,'table:style-name',$name);$report->insertBefore($column,$rows[1]);
+  }
+  $column=$doc->createElementNS(UPB_T,'table:table-column');$column->setAttributeNS(UPB_T,'table:style-name','UPBREPORT_co1');$column->setAttributeNS(UPB_T,'table:number-columns-repeated','15');$report->insertBefore($column,$rows[1]);
+  $cellStyles=[];$borderedStyles=[];$styleNs='urn:oasis:names:tc:opendocument:xmlns:style:1.0';$foNs='urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0';
+  foreach([$doc,$styles] as $styleDoc)foreach($styleDoc->getElementsByTagNameNS($styleNs,'style') as $style)$cellStyles[$style->getAttributeNS($styleNs,'name')]=$style;
+  $frameCell=static function(DOMElement $cell)use($doc,$auto,$cellStyles,&$borderedStyles,$styleNs,$foNs){
+   $original=$cell->getAttributeNS(UPB_T,'style-name');
+   if(!isset($borderedStyles[$original])){
+    $style=isset($cellStyles[$original])?$doc->importNode($cellStyles[$original],true):$doc->createElementNS($styleNs,'style:style');
+    $name='UPBDetailFrame'.count($borderedStyles);$style->setAttributeNS($styleNs,'style:name',$name);$style->setAttributeNS($styleNs,'style:family','table-cell');
+    $properties=$style->getElementsByTagNameNS($styleNs,'table-cell-properties')->item(0);
+    if(!$properties){$properties=$doc->createElementNS($styleNs,'style:table-cell-properties');$style->appendChild($properties);}
+    foreach(['border','border-top','border-bottom','border-left','border-right'] as $key)$properties->setAttributeNS($foNs,'fo:'.$key,'0.6pt solid #36536B');
+    $auto->appendChild($style);$borderedStyles[$original]=$name;
+   }
+   $cell->setAttributeNS(UPB_T,'table:style-name',$borderedStyles[$original]);
+  };
   $year=(int)substr($period,0,4);$last=(int)substr($period,5,2);
   // Annual summary cells remain independent of the dynamically sized Pareto area.
   foreach([9=>$year-1,16=>$year] as $r=>$y){foreach([9=>'UPB BJ KONIMEX TH. '.$y.' ( 000 )',12=>'PER BULAN TH. '.$y.' (000)'] as $c=>$title){$cell=upbBjColumnCell($rows[$r],$c);while($cell->firstChild)$cell->removeChild($cell->firstChild);$cell->setAttributeNS(UPB_O,'office:value-type','string');$cell->appendChild($doc->createElementNS(UPB_X,'text:p',$title));}}
@@ -45,6 +68,9 @@ function buildUpbBjReportOds(string $period,?string $current=null,?string $prior
    $copied=0;foreach($tables[$names[$m-1]]->childNodes as $sourceRow){if(!$sourceRow instanceof DOMElement||$sourceRow->localName!=='table-row')continue;if($copied>=$sizes[$names[$m-1]])break;$row=$sourceRow->cloneNode(true);$repeat=min(max(1,(int)$row->getAttributeNS(UPB_T,'number-rows-repeated')),$sizes[$names[$m-1]]-$copied);if($repeat>1)$row->setAttributeNS(UPB_T,'table:number-rows-repeated',(string)$repeat);else $row->removeAttributeNS(UPB_T,'number-rows-repeated');$copied+=$repeat;
     if($m<$last)$row->setAttributeNS(UPB_T,'table:visibility','collapse');else $row->removeAttributeNS(UPB_T,'visibility');
     foreach($row->getElementsByTagNameNS(UPB_T,'table-cell') as $cell)if($cell->hasAttributeNS(UPB_T,'formula'))$cell->setAttributeNS(UPB_T,'table:formula',upbBjReportFormula($cell->getAttributeNS(UPB_T,'formula'),$offsets[$names[$m-1]],$offsets));
+    if($copied>=5){$col=1;foreach(iterator_to_array($row->childNodes) as $cell)if($cell instanceof DOMElement&&in_array($cell->localName,['table-cell','covered-table-cell'],true)){
+     if($col<=9)$frameCell($cell);$col+=max(1,(int)$cell->getAttributeNS(UPB_T,'number-columns-repeated'));
+    }}
     $report->appendChild($row);
    }
   }

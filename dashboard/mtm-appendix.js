@@ -86,7 +86,7 @@
      if(target.z==='0.0%'){
       const parent=tag.match(/table:style-name="([^"]+)"/)?.[1]||'Default',name=parent+'_MTMPercent1';styles.set(name,parent);
       const opening=/table:style-name=/.test(tag)?tag.replace(/table:style-name="[^"]*"/,'table:style-name="'+name+'"'):tag.replace(/(\/?>)$/, ' table:style-name="'+name+'"$1');
-      rewritten=cellXml.replace(tag,opening);
+      rewritten=cellXml.replace(tag,()=>opening);
      }
      if(typeof target.v==='number'&&Number.isFinite(target.v)){
       const display=X.utils.format_cell({t:'n',v:target.v,z:target.z});
