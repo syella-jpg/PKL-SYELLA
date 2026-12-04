@@ -5,12 +5,14 @@
   const revisionKey = 'konimex_report_revision';
   const ttl = 5 * 60 * 1000;
   const pending = new Map();
+  const freshPending = new Map();
   let revision = readRevision();
   function readRevision() {
     try { return localStorage.getItem(revisionKey) || ''; } catch (_) { return ''; }
   }
   function clear() {
     pending.clear();
+    freshPending.clear();
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
         const key = sessionStorage.key(i);
@@ -45,7 +47,24 @@
     }
     if (!isReport) return nativeFetch(input, options);
     // Explicit reload and cancellable requests keep normal fetch semantics.
-    if (options?.cache === 'reload' || options?.cache === 'no-store' || input?.cache === 'no-store' || options?.signal || input?.signal) return nativeFetch(input, options);
+    if (options?.signal || input?.signal) return nativeFetch(input, options);
+    if (options?.cache === 'reload' || options?.cache === 'no-store' || input?.cache === 'no-store') {
+      // Share only identical reads that are already in flight. Never retain a
+      // completed response for reload/no-store, so subsequent reads remain fresh.
+      if(typeof input!=='string'&&!(input instanceof URL))return nativeFetch(input,options);
+      const currentRevision=readRevision();if(revision!==currentRevision){clear();revision=currentRevision;}
+      const headers=options?.headers||{};
+      const entries=typeof headers.entries==='function'?Array.from(headers.entries()):Array.isArray(headers)?headers:Object.entries(headers);
+      entries.sort(([a],[b])=>String(a).localeCompare(String(b)));
+      const account=sessionStorage.getItem('konimex_login_user')||'';
+      const key=JSON.stringify([url.href,options?.cache,options?.credentials,options?.mode,entries,account,revision]);
+      let request=freshPending.get(key);
+      if(!request){
+        request=Promise.resolve().then(()=>nativeFetch(input,options));freshPending.set(key,request);
+        request.finally(()=>{if(freshPending.get(key)===request)freshPending.delete(key);}).catch(()=>{});
+      }
+      return (await request).clone();
+    }
     const currentRevision = readRevision();
     if (revision !== currentRevision) { clear(); revision = currentRevision; }
     url.searchParams.sort();
