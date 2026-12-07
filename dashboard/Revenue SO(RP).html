@@ -1155,6 +1155,19 @@
     XLSX.utils.book_append_sheet(workbook, worksheet, "LAPORAN");
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sourceData), "UNIT");
     workbookSheetNames.filter((name) => !["LAPORAN", "UNIT"].includes(name)).forEach((name) => XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([]), name));
+    // These loaders own separate preallocated sheets. Fetch concurrently and
+    // finish every loader before evaluating cross-sheet totals below.
+    const coreSheetJobs = [
+      [() => replaceUnitTemplateSheet(workbook, selectedPeriod), "Template sheet UNIT gagal dimuat."],
+      [() => replaceEdpTemplateSheet(workbook, selectedPeriod), "Target SELL OUT gagal dimasukkan ke sheet REVENUE EDP MNJ."]
+    ];
+    if (!pharmaOnly) coreSheetJobs.push(
+      [() => replaceIBTemplateSheet(workbook, selectedPeriod), "Template sheet IB gagal dimuat."],
+      [() => replaceMtmTemplateSheet(workbook, selectedPeriod), "Template sheet MTM gagal dimuat."]
+    );
+    const coreSheetResults = await Promise.allSettled(coreSheetJobs.map(([load]) => Promise.resolve().then(load)));
+    const coreFailure = coreSheetResults.findIndex(result => result.status === "rejected");
+    if (coreFailure >= 0) { toast(coreSheetResults[coreFailure].reason?.message || coreSheetJobs[coreFailure][1]); return; }
     if (!pharmaOnly) {
       if (!options.chartOnly) {
       // These loaders populate separate sheets. Wait for all before calculating report tables.
@@ -1168,14 +1181,9 @@
       const appendixFailure = appendixResults.find(result => result.status === 'rejected');
       if (appendixFailure) { toast(appendixFailure.reason?.message || "Data pendukung laporan gagal dimuat."); return; }
       }
-      try { await replaceIBTemplateSheet(workbook, selectedPeriod); }
-      catch (error) { toast(error.message || "Template sheet IB gagal dimuat."); return; }
     }
-    try { await replaceUnitTemplateSheet(workbook, selectedPeriod); }
-    catch (error) { toast(error.message || "Template sheet UNIT gagal dimuat."); return; }
     if (!pharmaOnly) {
       try {
-        await replaceMtmTemplateSheet(workbook, selectedPeriod);
         fillReportMtmPriorTarget(workbook, selectedPeriod);
         fillReportMtmPriorTarget(workbook, selectedPeriod, 0);
         fillReportMtmPriorTarget(workbook, selectedPeriod, -1, true);
@@ -1183,7 +1191,6 @@
       catch (error) { toast(error.message || "Template sheet MTM gagal dimuat."); return; }
     }
     try {
-      await replaceEdpTemplateSheet(workbook, selectedPeriod);
       fillReportAchievement(workbook, selectedPeriod);
       fillReportCurrentTarget(workbook, selectedPeriod);
       fillReportCurrentTarget(workbook, selectedPeriod, -1);

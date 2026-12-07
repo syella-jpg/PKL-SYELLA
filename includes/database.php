@@ -3,6 +3,14 @@
 /** Keep the existing local workflow; cloud deployments always require TLS. */
 function openReportConnection(): mysqli
 {
+    // Authentication has already opened this request's connection. Hand it to
+    // the endpoint once; the endpoint retains its existing close lifecycle.
+    if (isset($GLOBALS['reportAuthenticatedConnection'])) {
+        $connection = $GLOBALS['reportAuthenticatedConnection'];
+        unset($GLOBALS['reportAuthenticatedConnection']);
+        return $connection;
+    }
+
     try {
         if (getenv('VERCEL') === '1' || getenv('DB_HOST') !== false) {
             return openTidbConnection();

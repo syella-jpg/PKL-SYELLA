@@ -76,13 +76,19 @@ function enforceReportAccess(string $endpoint): void {
   require_once __DIR__.'/database.php';require_once __DIR__.'/upload_file_locks.php';
   $auth=$_SERVER['HTTP_AUTHORIZATION']??'';$token=preg_match('/^Bearer ([a-f0-9]{64})$/D',$auth,$m)?$m[1]:(string)($data['upload_token']??$_COOKIE['konimex_report_session']??'');
   if($token==='')throw new RuntimeException('Silakan login untuk mengakses laporan.',401);
-  $db=openReportConnection();try{
+  $authStarted=hrtime(true);
+  $db=openReportConnection();$authenticated=false;try{
    try{$user=uploadSessionUser($db,$token);}catch(Throwable $error){
     if(!str_starts_with($endpoint,'tm_bod_'))throw $error;
     $hash=hash('sha256',$token);$q=$db->prepare('SELECT username FROM tm_bod_transfer_sessions WHERE token_hash=? AND expires_at>NOW()');$q->bind_param('s',$hash);$q->execute();$record=$q->get_result()->fetch_assoc();$q->close();if(!$record)throw $error;$user=$record['username'];
    }
    $account=portalLoadUser($db,$user);portalAssertActive($account);
-  }finally{$db->close();}
+   $authenticated=true;
+  }finally{
+   if($authenticated)$GLOBALS['reportAuthenticatedConnection']=$db;
+   else $db->close();
+  }
+  header('Server-Timing: auth;dur='.round((hrtime(true)-$authStarted)/1000000,2),false);
   $GLOBALS['reportAccessUser']=$user;$GLOBALS['reportUserPermissions']=$account['permissions'];$GLOBALS['reportUserAccess']=portalPublicAccess($account);portalAssertEndpoint($endpoint,$data,$_SERVER['REQUEST_METHOD']??'GET');
   if($endpoint==='analysis_api')ob_start(static function($body)use($endpoint){$payload=json_decode($body,true);return is_array($payload)?json_encode(portalFilterResponse($endpoint,$payload),JSON_UNESCAPED_UNICODE):$body;});
   if(!reportRestricted())return;
