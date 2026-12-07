@@ -338,7 +338,7 @@ try {
         $oldTargets=[];$newTargets=[];foreach($saved as $r)if($r['value_type']==='TARGET')$oldTargets[$r['metric_code'].':'.$r['value_type']][(int)$r['month_number']-1]=$r['amount'];
         foreach($mtmData as $metric=>$types)foreach(['TARGET'] as $type)foreach($types[$type]??[] as $m=>$v)$newTargets[$metric.':'.$type][(int)$m-1]=$v;
         assertRawTargetPeriod($period,$oldTargets,$newTargets);
-        assertMtmRollingPeriod($period,$saved,$mtmData);
+        assertMtmRollingPeriod($period,$saved,$mtmData,$spreadsheet->getSheetByName('_TEMPLATE')?->getCell('A5')->getValue()==='MTM_TARGETS_V3');
         assertRawActualPeriod($period,$old,$new);
 
         $conn->begin_transaction();

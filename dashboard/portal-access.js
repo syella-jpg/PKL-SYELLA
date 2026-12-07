@@ -3,7 +3,7 @@
  const session=()=>{try{return JSON.parse(sessionStorage.getItem('konimex_login_user')||'null');}catch{return null;}};
  const username=()=>String(session()?.username||'').trim().toLowerCase();
  const access=()=>session()?.access;
- const can=key=>!access()||access().permissions.includes(key);
+ const can=key=>!!session()?.uploadToken&&(!access()||access().permissions.includes(key));
  const reportKey=title=>{if(title==='TM BOD')return 'dashboard:tm';return Object.entries(access()?.catalog||{}).find(([key,item])=>key.startsWith('dashboard:')&&item.label.toUpperCase()===String(title).toUpperCase())?.[0];};
  const reportGranted=title=>!access()||!!reportKey(title)&&can(reportKey(title));
  const gb=()=>/^gb [1-6]$/.test(username())?Number(username().slice(-1)):null;
@@ -58,11 +58,14 @@
   for(const id of ['download','dl']){const download=document.getElementById(id);if(download)download.hidden=!can('action:download');}
  });
  let checking=false;
- async function refreshAccess(){
-  if(checking||!session()?.uploadToken)return;checking=true;
-  try{const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=user_access_api':'../api/report.php?endpoint=user_access_api';const response=await g.fetch(endpoint,{cache:'no-store'}),result=await response.json();
-   if(response.status===401){sessionStorage.removeItem('konimex_login_user');location.replace('../login/login.html');return;}
-   if(!response.ok||!result.success)return;const current=session(),next=result.access;
+ async function refreshAccess(event){
+  if(checking)return;
+  if(!session()?.uploadToken){if(g.PortalSession)g.PortalSession.redirect();else location.replace('../login/login.html');return;}checking=true;
+  try{
+   let result;
+   if(g.PortalSession){result=await(event?.type==='DOMContentLoaded'?g.PortalSession.ready:g.PortalSession.validate());if(!result)return;}
+   else{const endpoint=location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=user_access_api':'../api/report.php?endpoint=user_access_api';const response=await g.fetch(endpoint,{cache:'no-store'});if(response.status===401){sessionStorage.removeItem('konimex_login_user');location.replace('../login/login.html');return;}if(!response.ok)return;result=await response.json();}
+   if(!result.success)return;const current=session(),next=result.access;
    if(current&&(!current.access||current.access.revision!==next.revision)){for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('corporate_api_cache_')||key?.startsWith('konimex_api_cache'))sessionStorage.removeItem(key);}sessionStorage.setItem('konimex_login_user',JSON.stringify({...current,access:next}));location.reload();}
   }catch{}finally{checking=false;}
  }

@@ -45,8 +45,9 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
         $paint=static function(string $range,bool $editable)use($sheet):void{
             $sheet->getStyle($range)->getProtection()->setLocked($editable?'unprotected':'protected');
         };
-        foreach([10,14] as $row)$paint('C'.$row.':N'.$row,$january);
-        foreach([11,12,15,16] as $row)for($m=1;$m<=12;$m++){
+        $targetOnly=$book->getSheetByName('_TEMPLATE')?->getCell('A5')->getValue()==='MTM_TARGETS_V3';
+        foreach($targetOnly?[9,12]:[10,14] as $row)$paint('C'.$row.':N'.$row,$january);
+        foreach($targetOnly?[10,13]:[11,12,15,16] as $row)for($m=1;$m<=12;$m++){
             $col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($m+2);
             $paint($col.$row,$m>=$selectedMonth);
         }

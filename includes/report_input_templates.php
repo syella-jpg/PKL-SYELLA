@@ -85,7 +85,7 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
             : $months;
         foreach ($headers as $i => $header) $sheet->setCellValue([$first+$i,5], $header);
         foreach ($metrics as $i => $metric) {
-            $height = $section === 'MTM' ? 3 : 2;
+            $height = 2;
             $r = 6 + $i*($height+1);
             if ($section === 'IB') {
                 $sheet->setCellValue('A'.$r, $i+1);
@@ -97,9 +97,8 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
             $sheet->mergeCells($labelCol.$r.':'.$labelCol.($r+$height-1));
             $typeCol = Coordinate::stringFromColumnIndex($first-1);
             if ($section === 'MTM') {
-                $sheet->setCellValue($typeCol.$r, 'TARGET AWAL');
-                $sheet->setCellValue($typeCol.($r+1), 'TARGET ROLLING');
-                $sheet->setCellValue($typeCol.($r+2), 'AKTUAL');
+                $sheet->setCellValue($typeCol.$r, 'TARGET');
+                $sheet->setCellValue($typeCol.($r+1), 'AKTUAL');
             } else {
                 $sheet->setCellValue($typeCol.$r, 'TARGET');
                 $sheet->setCellValue($typeCol.($r+1), 'REALISASI');
@@ -123,15 +122,15 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
         if ($section === 'MTM') {
             for ($c=3;$c<=14;$c++) {
                 $col = Coordinate::stringFromColumnIndex($c);
-                foreach ([6=>[10,14],7=>[11,15],8=>[12,16]] as $totalRow=>[$existingRow,$newRow]) {
+                foreach ([6=>[9,12],7=>[10,13]] as $totalRow=>[$existingRow,$newRow]) {
                     $sheet->setCellValue($col.$totalRow, '='.$col.$existingRow.'+'.$col.$newRow);
                 }
             }
-            $sheet->getStyle('C6:N8')->getFill()->getStartColor()->setARGB('FFEAF2FF');
-            $sheet->getStyle('C6:N8')->getFont()->setBold(true);
+            $sheet->getStyle('C6:N7')->getFill()->getStartColor()->setARGB('FFEAF2FF');
+            $sheet->getStyle('C6:N7')->getFont()->setBold(true);
             $sheet->setCellValue('A3', 'Isi sel kuning per bulan dalam Rupiah penuh. Revenue (Rp) dihitung otomatis dari Existing + New Product.');
         }
-        $end = $section === 'MTM' ? 16 : 7+(count($metrics)-1)*3;
+        $end = 7+(count($metrics)-1)*3;
         $sheet->getStyle('A5:'.$last.$end)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FFE1E5EB');
         $sheet->getStyle('A5:'.$last.'5')->getFill()->setFillType('solid')->getStartColor()->setARGB('FF29354A');
         $sheet->getStyle('A5:'.$last.'5')->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');
@@ -178,7 +177,7 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
     $book->addSheet($meta);
     $meta->fromArray([['KONIMEX_INPUT_V1'],[$section],[$year],[$period]]);
     if ($section === 'IB') $meta->setCellValue('A5','IB_UNIT_KPI_V1');
-    if ($section === 'MTM') $meta->setCellValue('A5','MTM_TARGETS_V2');
+    if ($section === 'MTM') $meta->setCellValue('A5','MTM_TARGETS_V3');
     $meta->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
     $book->setActiveSheetIndex(0);
     return $book;

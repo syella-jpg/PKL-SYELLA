@@ -7,7 +7,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 function check($condition, $message) { if (!$condition) throw new RuntimeException($message); }
 function fails(callable $fn, string $message) { try { $fn(); } catch (InvalidArgumentException $e) { return; } throw new RuntimeException($message); }
-foreach ([2025,2026,2027] as $year) foreach (['IB','MTM'] as $section) {
+foreach ([2025,2026,2027] as $year) foreach (in_array('--mtm-only',$argv,true)?['MTM']:['IB','MTM'] as $section) {
     $period = $year.'-09';
     $book = buildReportInputTemplate($section,$period);
     validateReportInputTemplate($book,$section,$period);
@@ -23,7 +23,7 @@ foreach ([2025,2026,2027] as $year) foreach (['IB','MTM'] as $section) {
             check($sheet->getCell('C5')->getValue()==='KPI','IB KPI column');
             if ($name==='HRU') check($sheet->getCell('B6')->getValue()==='COST EFFICIENCY & EFFECTIVENESS','HRU cost objective');
         }
-        $rows=$section==='MTM'?[6,7,8,10,11,12,14,15,16]:($name==='HRU'?[6,7]:[6,7,9,10]);
+        $rows=$section==='MTM'?[6,7,9,10,12,13]:($name==='HRU'?[6,7]:[6,7,9,10]);
         foreach (array_filter($rows,fn($r)=>$section!=='MTM'||$r>8) as $row) for ($m=0;$m<12;$m++) check($sheet->getCell([$first+$m,$row])->getValue()===null,'Input cells must be truly empty');
         $sheet->setCellValue([$first,$section==='MTM'?10:6],'not a number');
         fails(fn()=>validateReportInputTemplate($book,$section,$period),'Invalid pasted text must fail');
@@ -33,7 +33,7 @@ foreach ([2025,2026,2027] as $year) foreach (['IB','MTM'] as $section) {
             $value=$section==='IB'?($m+1)*($row+1):($m+1)*10+$row;
             $sheet->setCellValue([$first+$m,$row],$value);
         }
-        foreach ($rows as $row) if ($section==='MTM' ? in_array($row,[12,16],true) : ($row-7)%3===0) {
+        foreach ($rows as $row) if ($section==='MTM' ? in_array($row,[10,13],true) : ($row-7)%3===0) {
             $sheet->setCellValue([$first+2,$row],0);
             $sheet->setCellValue([$first+3,$row],null);
         }
@@ -48,17 +48,13 @@ foreach ([2025,2026,2027] as $year) foreach (['IB','MTM'] as $section) {
             if ($section==='MTM') {
                 $data=parseMtmWorkbook($loaded);
                 check(count($data)===3,'All MTM metrics read');
-                check($data['REVENUE']['TARGET'][1]===44.0,'Revenue initial sums Existing + New Product');
-                check($data['REVENUE']['TARGET'][2]===64.0,'Revenue monthly February sum');
-                check($data['REVENUE']['ROLLING'][1]===46.0,'Revenue rolling sums matching rolling rows');
-                check($data['EXISTING']['TARGET'][1]===20.0,'Existing initial target');
-                check($data['EXISTING']['ROLLING'][1]===21.0,'Existing rolling target');
-                check($data['NEW_PRODUCT']['ROLLING'][1]===25.0,'New product rolling target');
+                check($data['REVENUE']['TARGET'][1]===41.0,'Revenue initial sums Existing + New Product');
+                check($data['REVENUE']['TARGET'][2]===61.0,'Revenue monthly February sum');
+                check($data['EXISTING']['TARGET'][1]===19.0,'Existing initial target');
                 check($data['REVENUE']['ACTUAL'][3]===0.0,'MTM zero retained');
                 check($data['REVENUE']['ACTUAL'][4]===0.0,'Direct addition of empty source cells evaluates to zero');
-                check($loaded->getSheetByName('MTM')->getCell('C6')->getValue()==='=C10+C14','Simple initial sum formula');
-                check($loaded->getSheetByName('MTM')->getCell('C7')->getValue()==='=C11+C15','Simple rolling sum formula');
-                check($loaded->getSheetByName('MTM')->getCell('C8')->getValue()==='=C12+C16','Simple actual sum formula');
+                check($loaded->getSheetByName('MTM')->getCell('C6')->getValue()==='=C9+C12','Simple target sum formula');
+                check($loaded->getSheetByName('MTM')->getCell('C7')->getValue()==='=C10+C13','Simple actual sum formula');
             } else {
                 foreach (['YFR - IBFM','IAP'] as $name) {
                     foreach (['SALES REVENUE (USD)','SALES REVENUE NEW BUSINESS PRODUCT (USD)'] as $metric) {

@@ -40,7 +40,8 @@ function fillMtmTemplateHistory(Spreadsheet $book, string $period, array $record
     if (!$eligible) return null;
     $past = array_filter($eligible,static fn($r)=>$r['report_period']<=$period);
     $source = $past ? max(array_column($past,'report_period')) : min(array_column($eligible,'report_period'));
-    $rowMap = ['EXISTING'=>['TARGET'=>10,'ROLLING'=>11,'ACTUAL'=>12], 'NEW_PRODUCT'=>['TARGET'=>14,'ROLLING'=>15,'ACTUAL'=>16]];
+    $targetOnly=$book->getSheetByName('_TEMPLATE')?->getCell('A5')->getValue()==='MTM_TARGETS_V3';
+    $rowMap = $targetOnly ? ['EXISTING'=>['TARGET'=>9,'ACTUAL'=>10], 'NEW_PRODUCT'=>['TARGET'=>12,'ACTUAL'=>13]] : ['EXISTING'=>['TARGET'=>10,'ROLLING'=>11,'ACTUAL'=>12], 'NEW_PRODUCT'=>['TARGET'=>14,'ROLLING'=>15,'ACTUAL'=>16]];
     foreach ($eligible as $record) {
         if ($record['report_period'] !== $source) continue;
         $row = $rowMap[$record['metric_code']][$record['value_type']] ?? null;

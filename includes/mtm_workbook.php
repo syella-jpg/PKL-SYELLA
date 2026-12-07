@@ -99,7 +99,7 @@ function parseMtmWorkbook(Spreadsheet $spreadsheet): array
 
     $hasValue = false;
     $meta = $spreadsheet->getSheetByName('_TEMPLATE');
-    $isAutoTotalTemplate = $meta && $meta->getCell('A5')->getValue() === 'MTM_TARGETS_V2';
+    $isAutoTotalTemplate = $meta && in_array($meta->getCell('A5')->getValue(),['MTM_TARGETS_V2','MTM_TARGETS_V3'],true);
     $inputMetrics = $isAutoTotalTemplate ? array_intersect_key($mtmData, array_flip(['EXISTING','NEW_PRODUCT'])) : $mtmData;
     foreach ($inputMetrics as $types) foreach ($types as $months) foreach ($months as $value) {
         if ($value !== null) $hasValue = true;
@@ -109,7 +109,8 @@ function parseMtmWorkbook(Spreadsheet $spreadsheet): array
 }
 
 /** Rolling targets keep historical months fixed; selected and future months remain editable. */
-function assertMtmRollingPeriod(string $period,array $saved,array $incoming): void {
+function assertMtmRollingPeriod(string $period,array $saved,array $incoming,bool $targetOnly=false): void {
+ if($targetOnly)return; // V3 has only TARGET and ACTUAL; their period checks run separately.
  $old=[];foreach($saved as $r)if(($r['value_type']??'')==='ROLLING'&&(int)$r['month_number']>=1)$old[$r['metric_code']][(int)$r['month_number']]=$r['amount'];
  if(!$old)return;
  $selected=(int)substr($period,5,2);
