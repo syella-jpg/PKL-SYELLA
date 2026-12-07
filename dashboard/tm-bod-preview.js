@@ -4,7 +4,11 @@
   const panel = $('ppt-preview');
   const previewToggle = $('toggle-ppt-preview');
   const director=!!window.TmBodDirector;
-  let previewVisible = director;
+  const readOnly=!!window.TmBodReadOnly;
+  let previewVisible = director || readOnly;
+  if(readOnly){
+    const style=document.createElement('style');style.textContent='.report-workspace>.body,.ppt-preview-toggle-row{display:none!important}.report-workspace.with-preview{display:block}';document.head.append(style);
+  }
   function applyPreviewVisibility() {
     panel.hidden = !previewVisible;
     $('report-workspace').classList.toggle('with-preview', previewVisible);
@@ -38,9 +42,10 @@
     const stored = JSON.parse(localStorage.getItem(storageKey) || ((window.TmBodAnnual?.year || '2026') === '2026' ? localStorage.getItem('tm-bod-sections-v1') : 'null'));
     if (stored && typeof stored === 'object' && !Array.isArray(stored)) drafts = stored;
   } catch (_) {}
+  if(readOnly)drafts={};
   let loadingContent = false, loadGeneration = 0;
   async function persistDraft(next, q, action = 'save') {
-    if(director)throw new Error('Akun direksi memberi catatan melalui Catatan Direksi.');
+    if(readOnly)throw new Error('Presentasi ini hanya dapat dilihat sesuai hak akses.');
     if (!window.TmBodContentStore) throw new Error('Modul database belum dimuat. Muat ulang halaman.');
     await window.TmBodContentStore.save($('cover-year').value, q, next, action);
     drafts = next;
@@ -50,7 +55,7 @@
     previewVersion++;
     const requestedQuarter=$('quarter').value,requestedYear=$('cover-year').value;
     const generation = ++loadGeneration;
-    if(director){drafts={};$('download').disabled=true;}
+    if(readOnly){drafts={};$('download').disabled=true;}
     loadingContent = true;
     disableSaving(true);
     let loadWarning = '';
@@ -60,7 +65,7 @@
       if (generation !== loadGeneration) return;
       if (content) Object.assign(drafts, content);
     } catch (error) {
-      if(director){if(generation===loadGeneration){loadingContent=false;slides=[];$('preview-slide').textContent='Presentasi belum dapat dimuat.';$('preview-status').textContent=error.message;$('preview-download').disabled=true;$('download').disabled=true;}return;}
+      if(readOnly){if(generation===loadGeneration){loadingContent=false;slides=[];$('preview-slide').textContent='Presentasi belum dapat dimuat.';$('preview-status').textContent=error.message;$('preview-download').disabled=true;$('download').disabled=true;}return;}
       loadWarning = error.message;
     }
     if (generation !== loadGeneration) return;
@@ -182,7 +187,27 @@
     $('previous-slide').disabled = position === 0;
     $('next-slide').disabled = position === slides.length - 1;
   }
+  let directorCategory='financial', directorSnapshot=null;
+  const categoryOf=section=>{
+    const name=(section.subtitle||section.title||'').toUpperCase();
+    if(/REVENUE|SELLING OUT|SELLING IN|MCM|DCM|EBITDA/.test(name)&&!/MTM|RISALAH|DEFINISI/.test(name))return 'financial';
+    if(/DOI|NEAR ED/.test(name))return 'doi';
+    if(/RECALL|COMPLAIN|KELUHAN/.test(name))return 'recall';
+    if(/SERVICE LEVEL|ISSUE BB|OUT OF STOCK|RECEIVING FG/.test(name))return 'service';
+    return 'other';
+  };
+  if(director)window.TmBodDirectorPresentation={
+    select:async category=>{directorCategory=category;if(directorSnapshot)await openPreview(directorSnapshot.sections,directorSnapshot.quarter,0);},
+    categoryOf
+  };
   async function openPreview(savedSections, savedQuarter, selectedIndex) {
+    if(director){
+      directorSnapshot={sections:savedSections,quarter:savedQuarter};
+      savedSections=savedSections.filter(section=>categoryOf(section)===directorCategory);
+      selectedIndex=-1;
+      window.dispatchEvent(new CustomEvent('tm-bod-category',{detail:directorCategory}));
+    }
+
     const version = ++previewVersion;
     applyPreviewVisibility();
     applyPreviewVisibility();
@@ -279,7 +304,7 @@
     const generation = ++previousGeneration;
     ordered.forEach(section => section.querySelector('.previous-quarter')?.remove());
     const previous = window.TmBodPrevious.period(year, q);
-    const data = window.TmBodPrevious.stored(localStorage, previous.year);
+    const data = readOnly ? {} : window.TmBodPrevious.stored(localStorage, previous.year);
     let incoming = [], unavailable = false, contentUnavailable = false;
     try {
       const content = await window.TmBodContentStore.load(previous.year, previous.quarter);

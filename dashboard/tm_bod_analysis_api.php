@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/../includes/report_access.php';
 enforceReportAccess('tm_bod_analysis_api');
+require_once __DIR__.'/../includes/tm_bod_visibility.php';
 require_once __DIR__.'/../includes/database.php';
 require_once __DIR__.'/../includes/analysis_period.php';
 require_once __DIR__.'/../includes/tm_bod_analysis_map.php';
@@ -39,6 +40,12 @@ try {
     if(!$ids)foreach($original['slides'] as $slide)if(in_array($norm($slide['subtitle']?:$slide['title']),array_map($norm,explode('|',$row['destination'])),true))$ids[]=$slide['id'];
     $row['destination_ids']=$ids;
   }unset($row);
+  if (!tmBodFullView()) {
+    $allowed = array_flip(tmBodVisibleIds(tmBodActiveTemplate($conn, (int)$year) ?? ['slides'=>[], 'routes'=>[]]));
+    foreach ($rows as &$row) $row['destination_ids'] = array_values(array_filter($row['destination_ids'], static fn($id) => isset($allowed[$id])));
+    unset($row);
+    $rows = array_values(array_filter($rows, static fn($row) => !empty($row['destination_ids'])));
+  }
   echo json_encode(['success'=>true,'data'=>$rows]);exit;
  }
  $data=json_decode(file_get_contents('php://input'),true,512,JSON_THROW_ON_ERROR);

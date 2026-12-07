@@ -5022,8 +5022,83 @@
     xml=xml.replace('</office:automatic-styles>',defs+'</office:automatic-styles>');
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   };
+  // Physically remove export-only rows and translate references in every sheet.
+  global.prepareReportDownload=function(workbook){
+    const X=global.XLSX, output={...workbook,Sheets:{}}, deletions={};
+    const text=(s,r,c=0)=>String(s[X.utils.encode_cell({r,c})]?.v||'').trim().toUpperCase();
+    const major=v=>/^(REVENUE |MCM |RATIO |RASIO |MTM CONTRIBUTION|SALES MNJ|UPB |ACHIEVEMENT)/.test(v);
+    for(const name of ['LAPORAN','MTM']){
+      const source=workbook.Sheets[name];if(!source?.['!ref'])continue;
+      const end=X.utils.decode_range(source['!ref']).e.r, removed=new Set();
+      if(name==='LAPORAN'){
+        let sellingOut=false;
+        for(let r=0;r<=end;r++){
+          const title=text(source,r);
+          if(major(title))sellingOut=/^REVENUE KONIMEX.*SELLING OUT.*RP/.test(title);
+          if(sellingOut&&text(source,r,1)==='MTM'&&text(source,r+1,1)==='TOTAL EXISTING (ABC)'&&text(source,r+2,1)==='TOTAL NEW PRODUCT (D)'){
+            for(let n=r;n<=r+2;n++)removed.add(n);
+          }
+          if(title==='MTM CONTRIBUTION'){
+            let next=r+1;while(next<=end&&!major(text(source,next)))next++;
+            for(let n=r;n<next;n++)removed.add(n);
+          }
+        }
+      }else{
+        for(let r=0;r<=end-8;r++)if(/^Y20\d{2}$/.test(text(source,r))&&text(source,r+1)==='MTM'&&text(source,r+2)==='GB 1'&&text(source,r+8)==='GRAND TOTAL'){
+          for(let n=r;n<=r+8;n++)removed.add(n);
+        }
+      }
+      if(!removed.size)continue;
+      const occupied=new Set(Object.entries(source).filter(([address,cell])=>!address.startsWith('!')&&(cell.f||cell.v!==undefined&&cell.v!==null&&String(cell.v).trim()!=='')).map(([address])=>X.utils.decode_cell(address).r));
+      const empty=r=>!occupied.has(r);
+      // Remove the old table's surrounding spacer rows; retain one separator.
+      for(const row of Array.from(removed).sort((a,b)=>a-b)){
+        let before=row-1;while(before>=0&&!removed.has(before)&&empty(before)){removed.add(before);before--;}
+        let after=row+1;while(after<=end&&(removed.has(after)||empty(after))){removed.add(after);after++;}
+        if(after<=end&&after>row+1&&empty(after-1))removed.delete(after-1);
+      }
+      deletions[name]=Array.from(removed).sort((a,b)=>a-b);
+    }
+    const shifted=(name,row)=>row-(deletions[name]||[]).filter(r=>r<row).length;
+    const rewrite=(formula,owner)=>{
+      // String literals are not cell references (including escaped double quotes).
+      return formula.split(/("(?:[^"]|"")*")/g).map((part,index)=>index%2?part:part.replace(/(^|[^A-Za-z0-9_.])((?:'(?:[^']|'')+'|[A-Za-z_][\w .]*)!)?(\$?[A-Z]{1,3})(\$?)(\d+)(?::((?:'(?:[^']|'')+'|[A-Za-z_][\w .]*)!)?(\$?[A-Z]{1,3})(\$?)(\d+))?(?![\w(])/g,(match,boundary,prefix,col,absolute,row,endPrefix,endCol,endAbsolute,endRow)=>{
+        const name=prefix?prefix.slice(0,-1).replace(/^'|'$/g,'').replace(/''/g,"'"):owner;
+        if(!deletions[name])return match;
+        let first=Number(row)-1,last=endRow?Number(endRow)-1:first;
+        const endName=endPrefix?endPrefix.slice(0,-1).replace(/^'|'$/g,'').replace(/''/g,"'"):name;
+        if(endName!==name)return match;
+        if(endRow){while(first<=last&&deletions[name].includes(first))first++;while(last>=first&&deletions[name].includes(last))last--;}
+        if(first>last||deletions[name].includes(first))return boundary+'#REF!';
+        return boundary+(prefix||'')+col+absolute+(shifted(name,first)+1)+(endRow?':'+(endPrefix||'')+endCol+endAbsolute+(shifted(name,last)+1):'');
+      })).join('');
+    };
+    for(const name of workbook.SheetNames){
+      const source=workbook.Sheets[name], sheet={...source}, removed=deletions[name]||[];
+      for(const address of Object.keys(source))if(!address.startsWith('!')){
+        delete sheet[address];const at=X.utils.decode_cell(address);if(removed.includes(at.r))continue;
+        const cell={...source[address]};if(cell.f)cell.f=rewrite(cell.f,name);
+        if(cell.F)cell.F=rewrite(cell.F,name);
+        at.r=shifted(name,at.r);sheet[X.utils.encode_cell(at)]=cell;
+      }
+      if(removed.length){
+        sheet['!merges']=(source['!merges']||[]).flatMap(merge=>{
+          let start=merge.s.r,end=merge.e.r;
+          while(start<=end&&removed.includes(start))start++;while(end>=start&&removed.includes(end))end--;
+          return start>end?[]:[{s:{...merge.s,r:shifted(name,start)},e:{...merge.e,r:shifted(name,end)}}];
+        });
+        if(source['!rows'])sheet['!rows']=source['!rows'].filter((_,r)=>!removed.includes(r));
+        if(source['!ref']){const range=X.utils.decode_range(source['!ref']);range.s.r=shifted(name,range.s.r);while(range.e.r>0&&removed.includes(range.e.r))range.e.r--;range.e.r=Math.max(range.s.r,shifted(name,range.e.r));sheet['!ref']=X.utils.encode_range(range);}
+        if(source['!autofilter'])sheet['!autofilter']={...source['!autofilter'],ref:rewrite(source['!autofilter'].ref,name)};
+      }
+      output.Sheets[name]=sheet;
+    }
+    if(workbook.Workbook?.Names)output.Workbook={...workbook.Workbook,Names:workbook.Workbook.Names.map(item=>({...item,Ref:rewrite(item.Ref,workbook.SheetNames[item.Sheet]||'LAPORAN')}))};
+    return {workbook:output,deletions};
+  };
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
+    const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.addReportTableBorders(zip,workbook);
     return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})).buffer;

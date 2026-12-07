@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__.'/../includes/report_access.php';
 enforceReportAccess('tm_bod_content_api');
+require_once __DIR__.'/../includes/tm_bod_visibility.php';
+require_once __DIR__.'/../includes/tm_bod_annual.php';
 require_once __DIR__.'/../includes/database.php';
 require_once __DIR__.'/../includes/tm_bod_content_codec.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -32,8 +34,9 @@ try {
     if ($method === 'GET') {
         $q = $conn->prepare('SELECT content_json,version,updated_by,updated_at FROM tm_bod_quarter_content WHERE report_year=? AND quarter=?');
         $q->bind_param('is', $year, $quarter); $q->execute(); $row = $q->get_result()->fetch_assoc(); $q->close();
-        echo json_encode(['success'=>true,'data'=>$row ? decodeTmBodContent($row['content_json']) : null,'version'=>(int)($row['version']??0),'updatedBy'=>$row['updated_by']??null,'updatedAt'=>$row['updated_at']??null], JSON_THROW_ON_ERROR); exit;
+        echo json_encode(['success'=>true,'data'=>$row ? tmBodVisibleContent(decodeTmBodContent($row['content_json']), tmBodActiveTemplate($conn, $year) ?? ['slides'=>[], 'routes'=>[]], $quarter) : null,'version'=>(int)($row['version']??0),'updatedBy'=>$row['updated_by']??null,'updatedAt'=>$row['updated_at']??null], JSON_THROW_ON_ERROR); exit;
     }
+    if (!tmBodFullView()) throw new RuntimeException('Akun ini hanya dapat melihat PPT sesuai akses bagiannya.', 403);
     $user = $data['user'] ?? '';
     if (!is_string($user) || !in_array($user, ['test 1','admin 1','admin 2'], true)) { http_response_code(403); throw new InvalidArgumentException('Login terlebih dahulu untuk menyimpan analisis.'); }
     $version = $data['version'] ?? null;
@@ -71,7 +74,7 @@ try {
 } catch (Throwable $e) {
     if ($conn) { try { $conn->rollback(); } catch (Throwable $ignored) {} }
     error_log('TM BOD content: '.$e->getMessage());
-    if (http_response_code()<400) http_response_code($e instanceof InvalidArgumentException ? 400 : 500);
+    if (http_response_code()<400) http_response_code($e->getCode() === 403 ? 403 : ($e instanceof InvalidArgumentException ? 400 : 500));
     $message = 'Analisis belum tersimpan di database. Periksa koneksi database dan log server.';
     if ($e instanceof InvalidArgumentException) $message = $e->getMessage();
     elseif ($e instanceof mysqli_sql_exception) {

@@ -542,7 +542,8 @@ foreach ($workbookSheetNames as $sheetName) {
         $writeMtmBlock($currentSections, $previousPeriodHeader ?? $lastTemplateRow, $currentValuesBySection, $currentMtmSnapshot['found'], false);
         $writeMtmBlock($previousSections, $lastTemplateRow, $previousValuesBySection, $previousMtmSnapshot['found'], true);
         require_once __DIR__.'/../includes/mtm_gb_full_year.php';
-        fillMtmReportGbTables($mtmSheet,$period,mtmStoreRows($conn,($periodYear-1).'-01',($periodYear-1).'-12'),mtmStoreRows($conn,$periodYear.'-01',$period));
+        // Delete the former GB comparison rows; PhpSpreadsheet rebases references.
+        $mtmSheet->removeRow(28, 9);
         $mtmSheet->setTitle($sheetName);
         $output->addExternalSheet($mtmSheet);
         continue;

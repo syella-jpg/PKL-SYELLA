@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/../includes/report_access.php';
 enforceReportAccess('tm_bod_templates_api');
+require_once __DIR__.'/../includes/tm_bod_visibility.php';
 require_once __DIR__.'/../includes/database.php';require_once __DIR__.'/../includes/tm_bod_annual.php';require_once __DIR__.'/../includes/tm_bod_design.php';
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
 $origin=$_SERVER['HTTP_ORIGIN']??'';if(in_array($origin,['null','http://127.0.0.1:8000','http://localhost:8000'],true)){header('Access-Control-Allow-Origin: '.$origin);header('Vary: Origin');header('Access-Control-Allow-Headers: Content-Type, Authorization');header('Access-Control-Allow-Methods: GET, POST, OPTIONS');}
@@ -11,7 +12,8 @@ try{
  $year=filter_var($data['year']??null,FILTER_VALIDATE_INT);if(!$year||$year<2026||$year>2100)throw new InvalidArgumentException('Tahun template harus 2026–2100.');
  $conn=openReportConnection();$conn->query("SET time_zone='+07:00'");ensureTmBodAnnual($conn);
  $action=$data['action']??'active';
- if($method==='GET'&&$action==='active'){$active=tmBodActiveTemplate($conn,$year);echo json_encode(['success'=>true,'data'=>$active,'backgrounds'=>tmBodBackgrounds($conn,$active,$year)]);exit;}
+ if($method==='GET'&&$action==='active'){$active=tmBodActiveTemplate($conn,$year);echo json_encode(['success'=>true,'readOnly'=>!tmBodFullView(),'data'=>tmBodVisibleTemplate($active),'backgrounds'=>tmBodBackgrounds($conn,$active,$year)]);exit;}
+ if (reportRoleUser() !== 'admin 1' || !tmBodFullView()) { http_response_code(403); throw new InvalidArgumentException('Pengaturan template hanya tersedia untuk admin dengan akses lengkap.'); }
  requireTmBodAdmin($conn);
  if($method==='GET'&&$action==='draft'){
   $q=$conn->prepare('SELECT draft_json,version FROM tm_bod_annual_templates WHERE report_year=?');$q->bind_param('i',$year);$q->execute();$row=$q->get_result()->fetch_assoc();$q->close();

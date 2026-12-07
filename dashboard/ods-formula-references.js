@@ -1,4 +1,4 @@
-/* Serialize LAPORAN formulas as OpenFormula references; never change source cells or calculations. */
+/* Serialize report formulas as OpenFormula references; never change source cells or calculations. */
 (function(root){
  const xml=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
  function toOpenFormula(input){
@@ -21,10 +21,11 @@
   return 'of:='+result;
  }
  function fixReportFormulaReferences(workbook,zip,X){
-  const sheet=workbook.Sheets.LAPORAN,entry=X.CFB.find(zip,'content.xml');if(!sheet||!entry)return;
+  const entry=X.CFB.find(zip,'content.xml');if(!entry)return;
   let content=new TextDecoder().decode(entry.content);
   content=content.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
-   if(!/\btable:name="LAPORAN"/.test(table.slice(0,table.indexOf('>')+1)))return table;
+   const name=table.slice(0,table.indexOf('>')+1).match(/\btable:name="([^"]+)"/)?.[1];
+   const sheet=Object.entries(workbook.Sheets).find(([key])=>xml(key)===name)?.[1];if(!sheet)return table;
    let r=0;
    return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,row=>{
     const current=r;r+=Number(row.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);let c=0;
