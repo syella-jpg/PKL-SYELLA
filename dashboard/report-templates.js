@@ -4940,6 +4940,20 @@
       if(sheet)for(const [address,cell] of Object.entries(sheet))if(address[0]!=='!'&&cell?.s?.border){
         const {r,c}=X.utils.decode_cell(address),bounds=frames.get(r)||[c,c];bounds[0]=Math.min(bounds[0],c);bounds[1]=Math.max(bounds[1],c);frames.set(r,bounds);
       }
+      if(sheetName==='MTM'){
+        // Use each year's month header, including TOTAL FY, to frame empty cells.
+        const range=X.utils.decode_range(sheet['!ref']||'A1:Q1');
+        for(let r=range.s.r;r<=range.e.r;r++){
+          const labels=[];for(let c=0;c<=range.e.c;c++)labels.push(String(sheet[X.utils.encode_cell({r,c})]?.v||'').trim().toUpperCase());
+          if(!labels.some(v=>/^(JAN|JANUARI|JANUARY)$/.test(v))||!labels.some(v=>/^(DEC|DES|DESEMBER|DECEMBER)$/.test(v)))continue;
+          const right=labels.reduce((last,v,c)=>v?c:last,0);frames.set(r,[0,right]);
+          for(let n=r+1;n<=range.e.r;n++){
+            const identity=[];for(let c=0;c<4;c++)identity.push(String(sheet[X.utils.encode_cell({r:n,c})]?.v||'').trim().toUpperCase());
+            if(!identity.some(v=>/^(?:T\.\s*(?:AWAL|ROLLING)|TARGET|AKTUAL|ACTUAL|REALISASI)/.test(v)))break;
+            frames.set(n,[0,right]);
+          }
+        }
+      }
       if(sheetName==='UNIT'||sheetName==='REVENUE EDP MNJ'){
         // Blank numbering cells still belong to the table, including its left edge.
         const range=X.utils.decode_range(sheet['!ref']||'A1:P1');let first=null,last=null;

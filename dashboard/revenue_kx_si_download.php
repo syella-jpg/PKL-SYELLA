@@ -542,6 +542,26 @@ foreach ($workbookSheetNames as $sheetName) {
         $writeMtmBlock($currentSections, $previousPeriodHeader ?? $lastTemplateRow, $currentValuesBySection, $currentMtmSnapshot['found'], false);
         $writeMtmBlock($previousSections, $lastTemplateRow, $previousValuesBySection, $previousMtmSnapshot['found'], true);
         require_once __DIR__.'/../includes/mtm_gb_full_year.php';
+        // Extend the monthly table grid through blank future months and TOTAL FY.
+        for ($headerRow = 1; $headerRow <= $mtmSheet->getHighestRow(); $headerRow++) {
+            $labels = [];
+            foreach ($mtmSheet->getRowIterator($headerRow, $headerRow) as $row) {
+                foreach ($row->getCellIterator() as $cell) $labels[$cell->getColumn()] = strtoupper(trim((string)$cell->getValue()));
+            }
+            if (!in_array('JAN', $labels, true) || !in_array('DEC', $labels, true)) continue;
+            $right = 'A';
+            foreach ($labels as $column => $label) if ($label !== '') $right = $column;
+            $lastRow = $headerRow;
+            for ($row = $headerRow + 1; $row <= $mtmSheet->getHighestRow(); $row++) {
+                $metric = false;
+                foreach (range('A', 'D') as $column) {
+                    if (preg_match('/^(?:T\.\s*(?:AWAL|ROLLING)|TARGET|AKTUAL|ACTUAL|REALISASI)/i', trim((string)$mtmSheet->getCell($column.$row)->getValue()))) $metric = true;
+                }
+                if (!$metric) break;
+                $lastRow = $row;
+            }
+            $mtmSheet->getStyle('A'.$headerRow.':'.$right.$lastRow)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        }
         // Delete the former GB comparison rows; PhpSpreadsheet rebases references.
         $mtmSheet->removeRow(28, 9);
         $mtmSheet->setTitle($sheetName);
