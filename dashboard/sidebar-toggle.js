@@ -4,6 +4,10 @@
   const mobile=window.matchMedia('(max-width: 820px)');
   const style=document.createElement('style');
   style.textContent=`
+    main > .dots { display:none!important; }
+    #side .sec:not(.on) { background:#e5e7eb;color:#576574;box-shadow:0 2px 4px rgba(0,0,0,.12);cursor:pointer; }
+    #side .sec:not(.on):hover { background:#d4d9df; }
+    #side .sec:not(.on) svg { stroke:currentColor; }
     main { min-width:0; }
     .sidebar-backdrop { display:none; }
     .sidebar-menu-tools { display:flex;align-items:center;gap:10px;padding:14px 16px 0;color:#fff; }

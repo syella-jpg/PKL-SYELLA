@@ -4940,6 +4940,18 @@
       if(sheet)for(const [address,cell] of Object.entries(sheet))if(address[0]!=='!'&&cell?.s?.border){
         const {r,c}=X.utils.decode_cell(address),bounds=frames.get(r)||[c,c];bounds[0]=Math.min(bounds[0],c);bounds[1]=Math.max(bounds[1],c);frames.set(r,bounds);
       }
+      if(sheetName==='UNIT'||sheetName==='REVENUE EDP MNJ'){
+        // Blank numbering cells still belong to the table, including its left edge.
+        const range=X.utils.decode_range(sheet['!ref']||'A1:P1');let first=null,last=null;
+        const close=()=>{if(first!==null&&last!==null)for(let r=first;r<=last;r++)frames.set(r,[0,range.e.c]);first=null;last=null;};
+        for(let r=range.s.r;r<=range.e.r;r++){
+          const a=String(sheet[X.utils.encode_cell({r,c:0})]?.v||'').trim().toUpperCase();
+          const b=String(sheet[X.utils.encode_cell({r,c:1})]?.v||'').trim().toUpperCase();
+          if(/^NO\.?$/.test(a)&&b==='PRODUK'){close();first=r;last=r;}
+          else if(first!==null){if(/^(?:REVENUE|TARGET|BIAYA|MCM)\b/.test(a))close();else if(b)last=r;}
+        }
+        close();
+      }
       // Some source rows omit styles on their final empty contribution cells.
       // Carry the declared header width through the remaining rows of that table.
       if(sheetName==='LAPORAN'){
