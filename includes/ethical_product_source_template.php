@@ -49,12 +49,12 @@ function buildEthicalSourceTemplate(string $period,array $capacities=[]): \PhpOf
     $meta=new \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet($book,'_TEMPLATE');$book->addSheet($meta);$meta->fromArray([['KONIMEX_ETHICAL_SOURCE_V6'],['ETHICAL'],[$year],[$period]]);$meta->setSheetState('hidden');$s->removeColumn('B');$s->insertNewColumnBefore('C',2);
     $s->getColumnDimension('C')->setWidth(18);$s->getColumnDimension('D')->setWidth(18);
     foreach($blocks as $block){
-        foreach(['C'=>'Kategori','D'=>'HNA'] as $col=>$label){$s->setCellValue($col.$block['header'],$label);$s->mergeCells($col.$block['header'].':'.$col.($block['header']+2));$s->getStyle($col.$block['header'].':'.$col.($block['header']+2))->getFill()->setFillType('solid')->getStartColor()->setARGB('FF29354A');$s->getStyle($col.$block['header'])->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');}
+        foreach(['C'=>'Kategori','D'=>'HNA per Unit'] as $col=>$label){$s->setCellValue($col.$block['header'],$label);$s->mergeCells($col.$block['header'].':'.$col.($block['header']+2));$s->getStyle($col.$block['header'].':'.$col.($block['header']+2))->getFill()->setFillType('solid')->getStartColor()->setARGB('FF29354A');$s->getStyle($col.$block['header'])->getFont()->setBold(true)->getColor()->setARGB('FFFFFFFF');}
         $s->getStyle('D'.$block['first'].':D'.$block['last'])->getNumberFormat()->setFormatCode('#,##0;[Red](#,##0);0');$priceRule=clone $rule;$priceRule->setOperator('greaterThanOrEqual')->setFormula1('0')->setFormula2('')->setError('HNA produk harus nol atau positif.');$s->setDataValidation('D'.$block['first'].':D'.$block['last'],$priceRule);
         $s->getStyle('C'.$block['first'].':D'.$block['last'])->getFill()->setFillType('solid')->getStartColor()->setARGB('FFFFF3C4');
         for($r=$block['first'];$r<=$block['last'];$r++)for($m=0;$m<12;$m++)foreach([0,2] as $offset){$unit=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(5+$m*4+$offset);$s->setCellValue([6+$m*4+$offset,$r],'=D'.$r.'*'.$unit.$r);$s->getStyle(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(6+$m*4+$offset).$r)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFEAF1FF');}
     }
-    $s->setCellValue('A3','Isi nama produk, Kategori, HNA produk, dan UNIT bulanan. HNA bulanan = HNA produk × UNIT.');$s->freezePane('E10');$s->setSelectedCell('B10');
+    $s->setCellValue('A3','Isi nama produk, Kategori, HNA per Unit, dan UNIT bulanan. HNA bulanan = HNA per Unit × UNIT.');$s->freezePane('E10');$s->setSelectedCell('B10');
     // V7 keeps TARGET UNIT/HNA only, including YTD and full-year totals.
     // Rebuild horizontal headers explicitly: deleting columns can expand merged ranges.
     foreach($s->getMergeCells() as $range){

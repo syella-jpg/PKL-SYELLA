@@ -37,7 +37,12 @@ function rawNativeMonthValues(DOMDocument $doc,string $period,bool $targets=fals
                 continue;
             }
             if(!$active)continue;
+            $mnj=strtoupper($name)==='MNJ';
+            // BIAYA is derived from protected source rows, rather than independent input.
+            if($mnj&&$r>=13&&$r<=16)continue;
+            $rolling=$mnj&&preg_match('/\bTARGET ROLLING\b/i',implode('|',$labels));
             $targetRow=str_starts_with(strtoupper($name),'TARGET')||preg_match('/\b(?:TARGET|BUDGET|ANGGARAN|ROD)\b/i',implode('|',$labels));
+            if($rolling)$targetRow=false;
             if((bool)$targetRow!==$targets)continue;
             $first=min(array_keys($active));$identity=implode('|',array_filter($labels,static fn($c)=>$c<$first,ARRAY_FILTER_USE_KEY));
             if($identity===''){if($labels)$section=implode('|',$labels);continue;}

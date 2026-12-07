@@ -33,6 +33,12 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
             $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(!$january);
         }
     }
+    if($section==='MNJ'&&($sheet=$book->getSheetByName('MNJ'))){
+        $sheet->getStyle('A1:P16')->getProtection()->setLocked('protected');
+        foreach([5,9] as $row)$sheet->getStyle('D'.$row.':O'.$row)->getProtection()->setLocked($january?'unprotected':'protected');
+        foreach([6,7,10,11] as $row)for($m=1;$m<=12;$m++)$sheet->getStyle([3+$m,$row])->getProtection()->setLocked($m>=$selectedMonth?'unprotected':'protected');
+        $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(true);
+    }
     if($section==='MTM'&&($sheet=$book->getSheetByName('MTM'))&&preg_match('/^Y20\d{2}$/D',(string)$sheet->getCell('A28')->getValue())){
         // Keep labels, formulas and summaries protected even in January.
         $sheet->getStyle('A1:N38')->getProtection()->setLocked('protected');

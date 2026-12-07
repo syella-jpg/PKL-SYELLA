@@ -212,6 +212,7 @@ try {
     }
     if(reportIsPharma()&&$section==='TARGET UNIT SELL OUT'){foreach($book->getAllSheets() as $sheet){$name=$sheet->getTitle();if(preg_match('/^GB ([1-6])$/D',$name,$scopeGb)&&!in_array((int)$scopeGb[1],reportInputGbs(),true))$book->removeSheetByIndex($book->getIndex($sheet));elseif(in_array($name,['ETHICAL','IB'],true))$sheet->setSheetState('veryHidden');}}
     require_once __DIR__.'/../includes/raw_template_protection.php';
+    if($section==='MNJ')applyMnjCostFormulas($book);
     protectRawTemplate($book, $period, $section);
     addRawTemplateInstructions($book);
     $stream = fopen('php://temp', 'w+b');

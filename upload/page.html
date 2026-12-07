@@ -200,7 +200,7 @@
     </div>
 
     <div class="template-help" id="templateHelp" hidden>
-      <div><strong id="templateTitle">Template laporan</strong><p id="templateDescription">Silahkan unduh template</p><button type="button" id="downloadBlankTemplate" hidden style="border:0;padding:0;background:none;color:#1677ff;text-decoration:underline;cursor:pointer;font:inherit">Unduh kerangka kosong</button></div>
+      <div><strong id="templateTitle">Template laporan</strong><p id="templateDescription">Silahkan unduh template</p></div>
       <button type="button" id="downloadTemplate">Unduh Template Excel</button>
     </div>
 
@@ -367,9 +367,7 @@
     const visible = ["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
     const validPeriod = /^20\d{2}-(0[1-9]|1[0-2])$/.test(period);
     $("downloadTemplate").textContent = ["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? "Unduh Template ODS" : "Unduh Template Excel";
-    $("downloadBlankTemplate").hidden = section !== "UPB BJ kx";
-    $("downloadBlankTemplate").disabled = busy || !validPeriod;
-    $("templateDescription").textContent = section === "UPB BJ kx" ? "Unduh template berisi kerangka tabel ETHICAL, GB 1–6, International Business Food dan Farma, Marketing Ekstraksi Solonat, dan KODC beserta isian periode yang tersimpan. Setiap bulan tetap terpisah." : "Silahkan unduh template";
+    $("templateDescription").textContent = "Silahkan unduh template";
     $("templateHelp").hidden = !visible;
     $("downloadTemplate").disabled = busy || !validPeriod;
     if (!visible) return;
@@ -385,7 +383,7 @@
   async function downloadReportTemplate(blankTemplate = false) {
     const section = selectedSection().trim(), period = periodSelect.value;
     if (!["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section) || !period) return;
-    const button = blankTemplate ? $("downloadBlankTemplate") : $("downloadTemplate");
+    const button = $("downloadTemplate");
     button.disabled = true;
     const finishDownload = window.DownloadProgress?.start($("templateHelp")) || (() => {});
     const downloadController = new AbortController();
@@ -416,7 +414,6 @@
     finally { clearTimeout(downloadTimeout); button.disabled = false; finishDownload(); }
   }
   $("downloadTemplate").addEventListener("click", () => downloadReportTemplate());
-  $("downloadBlankTemplate").addEventListener("click", () => downloadReportTemplate(true));
 
   // Header
   $("userName").textContent = "Welcome, " + USER_NAME;
