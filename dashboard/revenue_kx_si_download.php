@@ -829,8 +829,8 @@ if ($bodBook) {
     $output->removeSheetByIndex($bodIndex);
     $output->addExternalSheet($bodSheet, $bodIndex);
 }
-fillEdpEthicalCost2025($output, $period);
-fillEdpEthicalCost2025($output, $period, 2026);
+fillEdpEthicalCost2025($output, $period, $periodYear - 1);
+fillEdpEthicalCost2025($output, $period, $periodYear);
 fillEdpEthicalBudget($output, $period);
 fillEdpMcmEthical($output);
 $conn->close();

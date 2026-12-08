@@ -65,7 +65,7 @@ function compareBlock(result, source, offset) {
   calls.length = 0;
   const book = workbook();
   await context.window.replaceBodMnjTemplateSheet(book, '2026-06');
-  assert.deepEqual(calls.map(call => new URL(call.url).searchParams.get('period')), ['2026-06', '2025-12']);
+  assert.deepEqual(calls.map(call => new URL(call.url).searchParams.get('period')), ['2026-06', '2025-06', '2025-12']);
   const combined = book.Sheets['BOD MNJ'];
   const offset = X.utils.decode_range(source2026['!ref']).e.r + 4;
   assert.equal(offset, 56);

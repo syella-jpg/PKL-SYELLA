@@ -1,7 +1,7 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require('/tmp/target-sheetjs.js');
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require('../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 const ctx={window:{XLSX},URL,location:{protocol:'file:'},document:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dashboard/report-templates.js','utf8'),ctx);
 const labels=['CORPORATE','PHARMA','GB 1','GB 4','HCE','GB 2','GB 3','FOOD','GB 5','GB 6','ETHICAL','INTERNATIONAL BUSINESS'];
-for(const [period,shift]of [['2026-07',0],['2027-01',2]]){
+for(const [period,shift]of [['2026-07',0],['2027-01',2],['2028-10',0]]){
  const year=period.slice(0,4),report=XLSX.utils.aoa_to_sheet([
   ['CORPORATE PERFORMANCE REPORT'],[],[],[],['REVENUE KONIMEX (SELLING OUT) - RP (000)'],[],
   ['No','Parameter','Target '+(Number(year)-1),'','Ach Last Year','','Target '+year,'','Achievement','% Achievement','','Growth'],
@@ -50,7 +50,7 @@ for(const [period,shift]of [['2026-07',0],['2027-01',2]]){
   let name=label;if(group===2)name=label==='CORPORATE'?'KORPORAT (GB, ETHICAL, IB)':label==='GB 5'?'BISKUIT':label==='GB 6'?'CANDY':label==='INTERNATIONAL BUSINESS'?'EKSPOR':label;
   for(const [offset,col]of [[0,achColumns[group]],[1,growthColumns[group]]]){
    const cell=report[address(row,2+group*2+offset)],from=sourceRows[group].get(name),ref=from===undefined?null:address(from,col+shift),value=ref?report[ref]?.v:null,valid=typeof value==='number';
-   assert.equal(cell.v,valid?value:'',label+' group '+group);assert.equal(cell.f,valid?ref:undefined);assert.equal(cell.z,'0.00%');assert.equal(cell.F,undefined);assert.equal(cell.w,undefined);
+   assert.equal(cell.v,valid?value:'',label+' group '+group);assert.equal(cell.f,valid?ref:ref?'IFERROR('+ref+',"")':undefined);assert.equal(cell.z,'0.00%');assert.equal(cell.F,undefined);assert.equal(cell.w,undefined);
   }
  }
  for(const [destinationColumn,sourceColumn]of [[6,9],[7,10]]){
@@ -65,7 +65,21 @@ for(const [period,shift]of [['2026-07',0],['2027-01',2]]){
  for(const name of ['GB 2','GB 3'])put(rupiah.get(name),6+shift,0);
  ctx.window.fillAchievementGrowthReportValues(book,period);assert.equal(report[address(dest.get('HCE'),6)].v,'');assert.equal(report[address(dest.get('HCE'),7)].v,40/50-1);
  for(const name of ['GB 2','GB 3'])put(rupiah.get(name),5+shift,0);
- ctx.window.fillAchievementGrowthReportValues(book,period);assert.equal(report[address(dest.get('HCE'),7)].f,undefined);
+ ctx.window.fillAchievementGrowthReportValues(book,period);assert.match(report[address(dest.get('HCE'),7)].f,/^IFERROR\(/);
+ // Even a completely empty annual source must retain its formula references.
+ for(const map of sourceRows)for(const row of map.values())for(let c=2+shift;c<14+shift;c++){
+  const a=address(row,c);if(report[a]){report[a].t='s';report[a].v='';delete report[a].f;}
+ }
+ ctx.window.fillAchievementGrowthReportValues(book,period);
+ for(const row of dest.values())for(let c=2;c<10;c++){
+  const cell=report[address(row,c)];assert.equal(cell.v,'');assert.match(cell.f,/^IFERROR\(/);
+ }
+ for(const bookType of ['xlsx','ods']){
+  const out=XLSX.read(XLSX.write(book,{type:'buffer',bookType}),{type:'buffer',cellFormula:true}).Sheets.LAPORAN;
+  for(const row of dest.values())for(let c=2;c<10;c++){
+   const a=address(row,c);assert.equal(out[a]?.f,report[a].f);
+  }
+ }
  report.A5.v='SOURCE REMOVED';ctx.window.fillAchievementGrowthReportValues(book,period);assert.equal(report[address(dest.get('GB 1'),2)].v,'');assert.equal(report[address(dest.get('GB 1'),2)].f,undefined);
 }
 console.log('PASS Achievement/Growth values: annual FY percentages vs YTD, direct source references, GB5/6 and export aliases, exact special division ratios and ratio-minus-one growth, Corporate Rupiah references KORPORAT Achievement/Growth, zero/blank/negative, future labels and moved columns, reset, preserved sources/styles, XLSX/ODS.');

@@ -323,6 +323,32 @@ function formatBodMnjDownloadNumbers(Worksheet $sheet): void
     }
 }
 
+/** Preserve same-month comparison cells while restoring annual totals and future months. */
+function mergeBodMnjAnnualTotals(Worksheet $sheet, Worksheet $annual, int $month): void
+{
+    $norm=static fn($v)=>strtoupper(trim(preg_replace('/\s+/u',' ',(string)$v)));
+    $entries=static function(Worksheet $source)use($norm,$month):array{
+        $out=[];$section='';$columns=[];$seen=[];
+        for($r=1;$r<=$source->getHighestDataRow();$r++){
+            $values=[];foreach(range(1,17) as $c)$values[$c]=$norm($source->getCell(Coordinate::stringFromColumnIndex($c).$r)->getValue());
+            foreach($values as $v)if(preg_match('/^(?:SALES MNJ TH|BIAYA PROMOSI MNJ TH|BIAYA NON PRODUCT)/',$v)){$section=$v;$columns=[];$seen=[];break;}
+            $totals=[];foreach($values as $c=>$v)if($c>=16&&in_array($v,['TOTAL','TOTAL REALISASI'],true))$totals[]=$c;
+            if($totals){$columns=$totals;for($c=$month+4;$c<=15;$c++)$columns[]=$c;continue;}
+            $label=$values[2];if(!$section||!$label||!$columns)continue;
+            $n=$seen[$label]??0;$seen[$label]=$n+1;
+            foreach($columns as $c)$out[$section.'|'.$label.'|'.$n.'|'.$c]=Coordinate::stringFromColumnIndex($c).$r;
+        }
+        return $out;
+    };
+    $annualCells=$entries($annual);
+    foreach($entries($sheet) as $key=>$address){
+        if(!isset($annualCells[$key]))continue;
+        $cell=$annual->getCell($annualCells[$key]);$value=$cell->isFormula()?$cell->getOldCalculatedValue():$cell->getValue();
+        if($value!==null&&$value!==''&&!is_numeric($value))continue;
+        $sheet->getCell($address)->setValue($value);
+    }
+}
+
 /** Current year on top; preceding year's latest upload below, with three empty rows. */
 function buildBodMnjWorkbook(int $year, string $period, $conn = null): ?Spreadsheet
 {
@@ -332,10 +358,14 @@ function buildBodMnjWorkbook(int $year, string $period, $conn = null): ?Spreadsh
     $sheet->setTitle('BOD MNJ');
     populateBodMnjYtd($sheet, $period);
     scaleBodNonProduct2025($sheet);
-    $previous = $year > 2025 ? readBodMnjWorkbook($year - 1, ($year - 1) . '-12', $conn) : null;
+    $previous = $year > 2025 ? readBodMnjWorkbook($year - 1, ($year - 1) . substr($period, 4), $conn) : null;
     if (!$previous) { formatBodMnjDownloadNumbers($sheet); return $book; }
     $source = getBodMnjSheet($previous);
     populateBodMnjYtd($source, ($year - 1) . substr($period, 4));
+    if(substr($period,5)!=='12'){
+        $annual=readBodMnjWorkbook($year-1,($year-1).'-12',$conn);
+        if($annual)mergeBodMnjAnnualTotals($source,getBodMnjSheet($annual),(int)substr($period,5));
+    }
     scaleBodNonProduct2025($source);
     $source->setTitle('BOD MNJ prior source');
     // Transfer the actual worksheet so its parent and style indices stay valid.
@@ -431,7 +461,9 @@ function fillEdpMcmEthical(Spreadsheet $book): void
         if($norm($sheet->getCell('B'.$r)->getValue())==='TOTAL ETHICAL')$sections[$section]=$r;
     }
     $numeric=static fn($v)=>is_int($v)||is_float($v);
-    foreach([2025,2026] as $year) {
+    $years=[];
+    foreach(array_keys($sections) as $heading)if(preg_match('/^MCM TAHUN (20\d{2})$/',$heading,$match))$years[]=(int)$match[1];
+    foreach($years as $year) {
         $revenue=$sections['REVENUE TAHUN '.$year]??null;
         $cost=$sections['BIAYA TAHUN '.$year]??null;
         $target=$sections['MCM TAHUN '.$year]??null;

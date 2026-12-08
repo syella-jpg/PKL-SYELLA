@@ -89,3 +89,19 @@ assert.equal(cell(corporateLabel,9).v,cell(corporateLabel,8).v/cell(corporateLab
 assert.equal(cell(corporateLabel,10).v,cell(corporateLabel,8).v/cell(corporateLabel,5).v-1);
 assert.equal(cell(corporateLabel,9).z,'0.00%');
 console.log('PASS corporate sums seven value columns, achievement and growth computed separately.');
+
+// The prior-year block follows the same EXIST + NEW actual rule as the current year.
+for(const [r,label,full,ytd] of [[67,'AKTUAL IB FM',110,11],[68,'AKTUAL IB FD',400,40],[73,'AKTUAL IB FM',220,22],[74,'AKTUAL IB FD',500,50]]){
+ put('C'+r,label);put('R'+r,full);put('D'+r,ytd);
+}
+for(const year of [2026,2027,2028,2029]){
+ put('E21',year);put('E59',year-1);const preserved=JSON.stringify(ib);
+ context.window.fillSellingInReportTargets(book,`${year}-10`);
+ for(const [label,full,ytd] of [['IB Farma',330,33],['IB Food',900,90],['Ekspor',1230,123]]){
+  assert.equal(cell(label,4).v,full);assert.equal(cell(label,5).v,ytd);
+ }
+ assert.equal(cell('IB Farma',5).f,"'IB'!D67+'IB'!D73");assert.equal(cell('IB Food',5).f,"'IB'!D68+'IB'!D74");
+ assert.equal(cell('Ekspor',8).v,103);assert.equal(cell('Ekspor',6).v,350);
+ assert.equal(cell('Ekspor',10).v,103/123-1);assert.equal(JSON.stringify(ib),preserved);
+}
+console.log('PASS 2026–2029 Selling In actual moves to prior-year FY/YTD using the same FM/FD rule, export and corporate totals refresh; target/source untouched.');

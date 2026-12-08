@@ -200,6 +200,7 @@
     }
     const ibLinks=[['IB FARMA','TARGET IB FM',[[fullYearColumn,totalColumn],[fullYearColumn+1,ytdColumn]]],['IB FOOD','TARGET IB FD',[[fullYearColumn,totalColumn],[fullYearColumn+1,ytdColumn]]]];
     if(targetYear===year)ibLinks.push(['IB FARMA','AKTUAL IB FM',[[8,ytdColumn]]],['IB FOOD','AKTUAL IB FD',[[8,ytdColumn]]]);
+    else ibLinks.push(['IB FARMA','AKTUAL IB FM',[[4,totalColumn],[5,ytdColumn]]],['IB FOOD','AKTUAL IB FD',[[4,totalColumn],[5,ytdColumn]]]);
     for(const [label,sourceLabel,links] of ibLinks){
      const row=reportByLabel.get(label),exist=sources.exist[sourceLabel],fresh=sources.new[sourceLabel];
      if(row===undefined||exist===undefined||fresh===undefined)continue;
@@ -210,7 +211,7 @@
      }
     }
     const exportRow=reportByLabel.get('EKSPOR'),children=['IB FARMA','IB FOOD'].map(label=>reportByLabel.get(label));
-    if(exportRow!==undefined&&children.every(r=>r!==undefined))for(const column of [fullYearColumn,fullYearColumn+1,...(targetYear===year?[8]:[])]){
+    if(exportRow!==undefined&&children.every(r=>r!==undefined))for(const column of [fullYearColumn,fullYearColumn+1,...(targetYear===year?[8]:[4,5])]){
      const refs=children.map(r=>utils.encode_cell({r,c:column})),address=utils.encode_cell({r:exportRow,c:column});
      report[address]={...(report[address]||{}),t:'n',v:refs.reduce((sum,ref)=>sum+(Number(report[ref]?.v)||0),0),f:`SUM(${refs[0]}:${refs[1]})`,z:'#,##0'};delete report[address].w;
     }

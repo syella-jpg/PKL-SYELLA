@@ -51,7 +51,7 @@ function findBodJmlSdmInput(mysqli $conn, string $period): ?array {
     $q=$conn->prepare('SELECT report_period,filename,base64 FROM `bod_jml_sdm_input` WHERE report_period=?');
     $q->bind_param('s',$period);$q->execute();$row=$q->get_result()->fetch_assoc();$q->close();return $row?:null;
 }
-function validateBodJmlSdmInputBytes(string $bytes): void {
+function validateBodJmlSdmInputBytes(string $bytes, ?string $period = null): void {
     if(strlen($bytes)>50*1024*1024)throw new InvalidArgumentException('File maksimal 50 MB.');
     $path=tempnam(sys_get_temp_dir(),'bod-jml-sdm-');$zip=new ZipArchive();$opened=false;
     try{
@@ -59,14 +59,18 @@ function validateBodJmlSdmInputBytes(string $bytes): void {
         if(trim((string)$zip->getFromName('mimetype'))!=='application/vnd.oasis.opendocument.spreadsheet')throw new InvalidArgumentException('Gunakan template BOD JML SDM berformat ODS.');
         $zip->close();$opened=false;$book=IOFactory::load($path);$sheet=$book->getSheetByName('BOD JML SDM')??$book->getSheet(0);$labels=[];
         foreach($sheet->getRowIterator() as $row)foreach($row->getCellIterator() as $cell){$v=$cell->getValue();if(is_string($v)&&!$cell->isFormula())$labels[]=strtoupper(preg_replace('/\s+/u',' ',trim($v)));}
-        $required=['KETERANGAN','REAL 2025','PLAN 2026','PLAN S/D BULAN INI','REAL S/D BULAN INI','SELISIH'];
+        $required=['KETERANGAN','PLAN S/D BULAN INI','REAL S/D BULAN INI','SELISIH'];
+        foreach(['REAL','PLAN'] as $kind){
+            $expected=$period ? $kind.' '.((int)substr($period,0,4)-($kind==='REAL'?1:0)) : null;
+            if($expected ? !in_array($expected,$labels,true) : !array_filter($labels,static fn($label)=>preg_match('/^'.$kind.' 20\d{2}$/',$label)))throw new InvalidArgumentException('Header tahun '.$kind.' tidak sesuai periode laporan.');
+        }
         foreach($required as $label)if(!in_array($label,$labels,true))throw new InvalidArgumentException('Header '.$label.' tidak ditemukan. Gunakan template BOD JML SDM.');
         $book->disconnectWorksheets();
     }catch(InvalidArgumentException $e){throw $e;}catch(Throwable $e){throw new InvalidArgumentException('Isi file ODS BOD JML SDM tidak dapat dibaca.');}
     finally{if($opened)$zip->close();@unlink($path);}
 }
 function saveBodJmlSdmInput(mysqli $conn,string $period,string $bytes,string $filename): void {
-    bodJmlSdmInputPeriod($period);validateBodJmlSdmInputBytes($bytes);$bytes=reviseBodJmlSdmDifference($bytes);ensureBodJmlSdmInputStore($conn);
+    bodJmlSdmInputPeriod($period);validateBodJmlSdmInputBytes($bytes,$period);$bytes=reviseBodJmlSdmDifference($bytes);ensureBodJmlSdmInputStore($conn);
     require_once __DIR__.'/raw_native_period.php';guardStoredNativePeriod($conn,'bod_jml_sdm_input',$period,$bytes);
     $filename=mb_substr(basename($filename),0,255);$base64=base64_encode($bytes);
     $q=$conn->prepare('INSERT INTO `bod_jml_sdm_input` (report_period,filename,base64) VALUES (?,?,?) ON DUPLICATE KEY UPDATE filename=VALUES(filename),base64=VALUES(base64)');
@@ -86,7 +90,7 @@ function bodJmlSdmFillPriorReal(string $bytes,string $priorBytes): string {
         foreach($rows as $r=>$row)foreach($row as $c=>$cell){
             $text=$norm($cell->textContent);
             if($text==='KETERANGAN'){$cols['label']=$c;$header=$r;}
-            if($text==='REAL 2025')$cols['prior']=$c;
+            if(preg_match('/^REAL 20\d{2}$/',$text))$cols['prior']=$c;
             if($text==='REAL S/D BULAN INI')$cols['real']=$c;
         }
         if(count($cols)!==3)throw new RuntimeException('Header BOD JML SDM tidak lengkap.');
@@ -135,14 +139,30 @@ function loadBodJmlSdmInputOds(mysqli $conn,string $period): string {
         if($bytes===false)throw new RuntimeException('Template BOD JML SDM tidak ditemukan.');
     }
     $bytes=reviseBodJmlSdmDifference($bytes);
-    // REAL 2025 is the full prior year, fixed to December for every 2026 period.
-    if(substr($period,0,4)==='2026'){
-        $prior=findBodJmlSdmInput($conn,'2025-12');
+    // REAL last year always uses the preceding December.
+    $priorYear=(int)substr($period,0,4)-1;
+    if($priorYear>=2025){
+        $prior=findBodJmlSdmInput($conn,$priorYear.'-12');
         if($prior){
             $priorBytes=base64_decode($prior['base64'],true);
-            if($priorBytes===false)throw new RuntimeException('File BOD JML SDM Desember 2025 tersimpan tidak valid.');
+            if($priorBytes===false)throw new RuntimeException('File BOD JML SDM Desember '.$priorYear.' tersimpan tidak valid.');
             $bytes=bodJmlSdmFillPriorReal($bytes,$priorBytes);
         }
     }
-    return $bytes;
+    return bodJmlSdmYearLabels($bytes,$period);
+}
+
+/** Align annual header roles with the requested period without changing figures. */
+function bodJmlSdmYearLabels(string $bytes,string $period): string {
+    bodJmlSdmInputPeriod($period);$year=(int)substr($period,0,4);
+    $path=tempnam(sys_get_temp_dir(),'sdm-years-');$zip=new ZipArchive();$opened=false;
+    try{
+        file_put_contents($path,$bytes);if($zip->open($path)!==true)throw new RuntimeException('File BOD JML SDM tidak valid.');$opened=true;
+        $doc=upbBjXml($zip->getFromName('content.xml'));
+        foreach($doc->getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:text:1.0','p') as $p){
+            $label=strtoupper(trim(preg_replace('/\s+/u',' ',$p->textContent)));
+            if(preg_match('/^(REAL|PLAN) 20\d{2}$/',$label,$match))$p->nodeValue=$match[1].' '.($year-($match[1]==='REAL'?1:0));
+        }
+        $zip->addFromString('content.xml',$doc->saveXML());$zip->close();$opened=false;return file_get_contents($path);
+    }finally{if($opened)$zip->close();@unlink($path);}
 }

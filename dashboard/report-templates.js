@@ -343,8 +343,19 @@
   };
   global.replaceBodJmlSdmTemplateSheet=async function(workbook,period,nativeBase64){
     if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period))throw new Error("Periode BOD JML SDM tidak valid.");
-    const native=nativeBase64||await loadUpbReportData("bod_jml_sdm_input_api.php",period);
+    let native=nativeBase64||await loadUpbReportData("bod_jml_sdm_input_api.php",period);
     const X=global.XLSX,zip=X.CFB.read(native,{type:"base64"}),styles=X.CFB.find(zip,"styles.xml");
+    // The native skeleton retains PLAN 2026 / REAL 2025 headings. Align
+    // annual headings with this period before both preview and ODS export.
+    const content=X.CFB.find(zip,"content.xml"),year=Number(period.slice(0,4));
+    if(content){
+      const xml=new TextDecoder().decode(content.content);
+      const updated=xml.replace(/>(PLAN|REAL) 20\d{2}</g,(_,kind)=>">"+kind+" "+(kind==='PLAN'?year:year-1)+"<");
+      if(updated!==xml){
+        X.CFB.utils.cfb_add(zip,"content.xml",new TextEncoder().encode(updated));
+        native=X.CFB.write(zip,{type:"base64",fileType:"zip",compression:true});
+      }
+    }
     if(styles)X.CFB.utils.cfb_add(zip,"styles.xml",new TextEncoder().encode(new TextDecoder().decode(styles.content).replace(/<style:map\b[^>]*\/>/g,"")));
     const source=X.read(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true}),{type:"array",cellStyles:true,cellNF:true,cellFormula:true});
     const sheet=source.Sheets["BOD JML SDM"]||source.Sheets[source.SheetNames[0]];
@@ -422,7 +433,8 @@
       const book=X.read(result.data.base64,{type:"base64",cellFormula:true});
       return book.Sheets.MNJ||book.Sheets[book.SheetNames[0]];
     };
-    const sources=await Promise.all([read(period),read((year-1)+"-12")]);
+    const sources=await Promise.all([read(period),read((year-1)+period.slice(4))]);
+    const priorAnnual=month===12?sources[1]:await read((year-1)+"-12");
     for(let block=0;block<2;block++){
       const offset=block*18, source=sources[block];
       put("B"+(1+offset),"DISTRIBUTOR CONTRIBUTION MARGIN "+(year-block));
@@ -432,12 +444,16 @@
         for(let kind=0;kind<3;kind++){
           const row=base+kind+offset;
           for(let m=0;m<12;m++){
-            const value=source?.[X.utils.encode_cell({r:base+kind-1,c:m+3})]?.v;
+            const monthlySource=block===1&&m>=month&&priorAnnual?priorAnnual:source;
+            const value=monthlySource?.[X.utils.encode_cell({r:base+kind-1,c:m+3})]?.v;
             put(X.utils.encode_col(m+4)+row,typeof value==="number"&&Number.isFinite(value)?value:"");
           }
           const sum=last=>Array.from({length:last},(_,i)=>sheet[X.utils.encode_col(i+4)+row]?.v).reduce((n,v)=>n+(typeof v==="number"?v:0),0);
           put("C"+row,sum(month),"SUM(E"+row+":"+X.utils.encode_col(month+3)+row+")");
-          put("Q"+row,sum(12),"SUM(E"+row+":P"+row+")");
+          if(block===1&&priorAnnual&&priorAnnual!==source){
+            const amounts=Array.from({length:12},(_,m)=>priorAnnual[X.utils.encode_cell({r:base+kind-1,c:m+3})]?.v).filter(v=>typeof v==='number'&&Number.isFinite(v));
+            put("Q"+row,amounts.length?amounts.reduce((a,b)=>a+b,0):"");
+          }else put("Q"+row,sum(12),"SUM(E"+row+":P"+row+")");
         }
         const row=base+3+offset;
         for(const col of ["C",...Array.from({length:12},(_,i)=>X.utils.encode_col(i+4)),"Q"]){
@@ -619,9 +635,48 @@
     return sheet;
   };
 
+  // A same-month snapshot supplies monthly/YTD comparisons. Annual totals
+  // are read separately so a December revision cannot replace those months.
+  global.mergeBodMnjAnnualTotals=function(sheet,annual,month=12){
+    const X=global.XLSX.utils,norm=v=>String(v??'').trim().toUpperCase().replace(/\s+/g,' ');
+    const entries=source=>{
+      const rows=X.sheet_to_json(source,{header:1,defval:'',range:{s:{r:0,c:0},e:X.decode_range(source['!ref']).e}});
+      const out=new Map();let section='',columns=[];const seen=new Map();
+      rows.forEach((row,r)=>{
+        const heading=row.find(v=>/^(?:SALES MNJ TH|BIAYA PROMOSI MNJ TH|BIAYA NON PRODUCT)/.test(norm(v)));
+        if(heading){section=norm(heading);columns=[];seen.clear();}
+        const totals=row.map((v,c)=>/^(?:TOTAL|TOTAL REALISASI)$/.test(norm(v))?c:-1).filter(c=>c>=15);
+        if(totals.length){columns=[...totals,...Array.from({length:12-month},(_,i)=>i+month+3)];return;}
+        const label=norm(row[1]);if(!section||!label||!columns.length)return;
+        const n=seen.get(label)||0;seen.set(label,n+1);
+        for(const c of columns)out.set(section+'|'+label+'|'+n+'|'+c,X.encode_cell({r,c}));
+      });return out;
+    };
+    const totals=entries(annual);
+    for(const [key,address] of entries(sheet)){
+      const source=annual[totals.get(key)];if(!source||typeof source.v==='string'&&source.v!==''&&!Number.isFinite(Number(source.v)))continue;
+      sheet[address]={...(sheet[address]||{}),t:source.t,v:source.v};
+      delete sheet[address].f;delete sheet[address].F;delete sheet[address].w;
+    }
+  };
+
+  // Build a new annual layout without carrying any previous-year amounts.
+  global.emptyBodMnjYear = function(year){
+    const sheet=global.readBodMnjSheet(BOD_MNJ_2026_BASE64,2026);
+    for(const [address,cell] of Object.entries(sheet)){
+      if(address.startsWith('!')||!cell)continue;
+      if(typeof cell.v==='string')cell.v=cell.v.replace(/\b2026\b/g,String(year));
+      else if(cell.v===2026&&!cell.f)cell.v=year;
+      else if(typeof cell.v==='number'||cell.f){cell.t='n';cell.v=0;}
+      delete cell.w;
+    }
+    return sheet;
+  };
+
   global.replaceBodMnjTemplateSheet = async function (workbook, period) {
     if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("Periode BOD MNJ tidak valid.");
     const year = Number(period.slice(0, 4));
+    workbook.reportPeriod=period;
     if (global.PortalAccess?.pharma()) {
       const rows = [];
       for (const sourcePeriod of [period, (year - 1) + "-12"]) {
@@ -648,18 +703,24 @@
       if (uploaded) base64 = uploaded.base64;
       return base64 ? global.readBodMnjSheet(base64, targetYear, uploaded?.formulas) : null;
     }
-    const current = await readYear(year, period);
-    if (!current) return;
-    const previous = year > 2025 ? await readYear(year - 1, (year - 1) + "-12") : null;
+    const [loadedCurrent,previous,previousAnnual]=await Promise.all([
+      readYear(year,period),
+      year>2025?readYear(year-1,(year-1)+period.slice(4)):null,
+      year>2025&&period.slice(5)!=='12'?readYear(year-1,(year-1)+'-12'):null
+    ]);
+    const current=loadedCurrent||global.emptyBodMnjYear(year);
     global.populateBodMnjYtd(current, period);
-    if (previous) global.populateBodMnjYtd(previous, (year - 1) + period.slice(4));
+    if (previous) {
+      global.populateBodMnjYtd(previous, (year - 1) + period.slice(4));
+      if(previousAnnual)global.mergeBodMnjAnnualTotals(previous,previousAnnual,Number(period.slice(5)));
+    }
     const sheet = global.combineBodMnjSheets(current, previous);
     global.scaleBodNonProduct2025(sheet);
     global.formatBodMnjDownloadNumbers(sheet);
     if (!workbook.SheetNames.includes("BOD MNJ")) workbook.SheetNames.push("BOD MNJ");
     workbook.Sheets["BOD MNJ"] = sheet;
-    global.fillEdpEthicalCost2025(workbook, period);
-    global.fillEdpEthicalCost2025(workbook, period, 2026);
+    global.fillEdpEthicalCost2025(workbook, period, year-1);
+    global.fillEdpEthicalCost2025(workbook, period, year);
     global.fillEdpEthicalBudget(workbook, period);
     global.fillEdpMcmEthical(workbook);
     global.fillReportMcmEthicalPrior(workbook);
@@ -741,7 +802,7 @@
       if(norm(row[1])==="TOTAL ETHICAL")sections.set(section,r);
     });
     const numeric=(v)=>typeof v === "number" && Number.isFinite(v);
-    for(const year of [2025,2026]) {
+    for(const year of [...sections.keys()].filter(key=>/^MCM TAHUN 20\d{2}$/.test(key)).map(key=>Number(key.slice(-4)))) {
       const revenue=sections.get("REVENUE TAHUN "+year),cost=sections.get("BIAYA TAHUN "+year),target=sections.get("MCM TAHUN "+year);
       if(target==null || revenue==null || cost==null)continue;
       for(let c=2;c<=15;c++) {
@@ -756,7 +817,7 @@
     }
   };
 
-  global.fillReportMcmEthicalPrior = function (workbook) {
+  global.fillReportMcmEthicalPrior = function (workbook, year = Number(workbook.reportPeriod?.slice(0,4)||2026)-1) {
     const report=workbook.Sheets.LAPORAN, source=workbook.Sheets["REVENUE EDP MNJ"], utils=global.XLSX.utils;
     if (!report || !source) return;
     const norm=(v)=>String(v ?? "").trim().toUpperCase().replace(/\s+/g," ");
@@ -765,7 +826,7 @@
     const mcm=rows.findIndex((r)=>r.some((v)=>norm(v).startsWith("MCM KONIMEX")));
     if(mcm<0)return;
     const target=rows.findIndex((r,i)=>i>mcm && norm(r[1])==="ETHICAL");
-    const start=grid.findIndex((r)=>norm(r[0])==="MCM TAHUN 2025");
+    const start=grid.findIndex((r)=>norm(r[0])==="MCM TAHUN "+year);
     if(target<0 || start<0)return;
     let from=-1, header=-1;
     for(let r=start+1;r<grid.length;r++) {
@@ -1480,7 +1541,7 @@
         // pada sheet IB yang sama (baris 41–56), tanpa membuat sheet tambahan.
         if (exportYear >= 2026) {
           const previousYear = exportYear - 1;
-          const previousResponse = await fetchReportApi(revenueApi + "?" + new URLSearchParams({ year: String(previousYear), month: String(month), period: previousYear + "-12", target_view: "annual-all-v2" }), { cache: "no-store" });
+          const previousResponse = await fetchReportApi(revenueApi + "?" + new URLSearchParams({ year: String(previousYear), month: String(month), period: previousYear + "-" + String(month).padStart(2,"0"), target_view: "annual-all-v2" }), { cache: "no-store" });
           const previousPayload = await previousResponse.json();
           const previousData = previousPayload && previousPayload.success && previousPayload.data;
           if (!previousResponse.ok || !previousData) {
@@ -1490,10 +1551,22 @@
             usdRates[previousYear] = Number(previousData.usdRate);
             setUsdRate("C58", previousYear);
           }
+          let priorAnnual=previousData;
+          if(month!==12){
+            const response=await fetchReportApi(revenueApi+"?"+new URLSearchParams({year:String(previousYear),month:"12",period:previousYear+"-12",target_view:"annual-all-v2"}),{cache:"no-store"});
+            const result=await response.json();
+            if(!response.ok||!result.success||!result.data)throw new Error(result.message||"Data IB akhir tahun gagal dimuat.");
+            priorAnnual=result.data;
+          }
+          const annualRows={42:'mcmTarget',43:'mcmActual',46:'target',47:'targetFd',49:'actual',50:'actualFd',52:'newTarget',53:'newTargetFd',55:'newActual',56:'newActualFd'};
+          const annualTotalRows={45:['target','targetFd'],48:['actual','actualFd'],51:['newTarget','newTargetFd'],54:['newActual','newActualFd']};
           const writePrevious = (row, values, ytd, fullYear) => {
             put("D" + row, ytd);
-            values.forEach((value, index) => put(String.fromCharCode(70 + index) + row, value));
-            put("R" + row, fullYear);
+            const annualKey=annualRows[row],totalKeys=annualTotalRows[row];
+            const annualValues=annualKey?priorAnnual[annualKey]:totalKeys?addMonthly(...totalKeys.map(key=>priorAnnual[key])):[];
+            values.forEach((value,index)=>put(String.fromCharCode(70+index)+row,index>=month?annualValues?.[index]:value));
+            const annual=annualKey?sumThroughMonth(priorAnnual[annualKey]||[],12):totalKeys?sumThroughMonth(addMonthly(...totalKeys.map(key=>priorAnnual[key])),12):fullYear;
+            put("R" + row, annual);
           };
           const previousTargetTotal = addMonthly(previousData.target, previousData.targetFd);
           const previousActualTotal = addMonthly(previousData.actual, previousData.actualFd);
@@ -1677,12 +1750,13 @@
       });
       return totals;
     };
-    const writeQtyTotals = (totals, firstRow, ytdMonth) => {
+    const writeQtyTotals = (totals, firstRow, ytdMonth, annualTotals = totals) => {
       const unitRows = [["gb1", firstRow], ["gb2", firstRow + 1], ["gb3", firstRow + 2], ["gb4", firstRow + 3], ["gb5", firstRow + 4], ["gb6", firstRow + 5], ["ethical", firstRow + 6]];
       unitRows.forEach(([code, row]) => {
         const values = totals.get(code);
         if (!values) return;
-        const total = values.reduce((sum, value) => sum + value, 0);
+        const annual=annualTotals.get(code)||values;
+        const total = annual.reduce((sum, value) => sum + value, 0);
         const ytd = values.slice(0, ytdMonth).reduce((sum, value) => sum + value, 0);
         const putNumber = (column, value) => {
           const address = global.XLSX.utils.encode_cell({ r: row, c: column });
@@ -1690,13 +1764,15 @@
           delete sheet[address].w;
         };
         putNumber(2, ytd);
-        values.forEach((value, index) => putNumber(3 + index, value));
+        values.forEach((value, index) => putNumber(3 + index, index < ytdMonth ? value : annual[index]));
         putNumber(15, total);
       });
     };
     writeQtyTotals(readQtyTotals(sourceRows), 2, month);
-    const previousRows = await loadUnitYear(year - 1, 12);
-    if (Array.isArray(previousRows)) writeQtyTotals(readQtyTotals(previousRows), 60, month);
+    const [previousRows, annualRows] = await Promise.all([
+      loadUnitYear(year - 1, month), month===12 ? null : loadUnitYear(year - 1, 12)
+    ]);
+    if (Array.isArray(previousRows)) writeQtyTotals(readQtyTotals(previousRows),60,month,readQtyTotals(Array.isArray(annualRows)?annualRows:previousRows));
     global.updateUnitTargetLayout(sheet, period);
     const index = workbook.SheetNames.indexOf("UNIT");
     if (index < 0) global.XLSX.utils.book_append_sheet(workbook, sheet, "UNIT");
@@ -2126,9 +2202,9 @@
     }
     global.fillMcmEthicalRatios(workbook);
     global.fillMcmCorporateExcludingNonProduct(workbook);
-    global.fillMcmCorporateIncludingPrior(workbook);
-    global.fillMcmCorporateIncludingPrior(workbook, 2026, true);
-    global.fillMcmCorporateIncludingPrior(workbook, 2026, false, true);
+    global.fillMcmCorporateIncludingPrior(workbook, year-1);
+    global.fillMcmCorporateIncludingPrior(workbook, year, true);
+    global.fillMcmCorporateIncludingPrior(workbook, year, false, true);
     global.fillMcmCorporateIncludingRatios(workbook);
     global.fillMcmContributions(workbook);
   };
@@ -2935,8 +3011,12 @@
     const X=global.XLSX.utils,report=workbook.Sheets.LAPORAN,current=workbook.Sheets['BOD JML SDM'];
     if(!report||!current||!workbook.humanResourcesCostRange)throw new Error('Tabel Jumlah SDM belum tersedia.');
     const priorYear=Number(period.slice(0,4))-1;
-    const archive={Sheets:{},SheetNames:[]};
-    await global.replaceBodJmlSdmTemplateSheet(archive,priorYear+'-12');
+    const archive={Sheets:{},SheetNames:[]},sameMonth={Sheets:{},SheetNames:[]};
+    await Promise.all([
+      global.replaceBodJmlSdmTemplateSheet(archive,priorYear+'-12'),
+      period.slice(5)!=='12'?global.replaceBodJmlSdmTemplateSheet(sameMonth,priorYear+period.slice(4)):null
+    ]);
+    if(period.slice(5)==='12')sameMonth.Sheets=archive.Sheets;
     const norm=v=>String(v??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
     const lookup=(sheet,header='REAL S/D BULAN INI')=>{
       const cells=Object.entries(sheet).filter(([a])=>/^[A-Z]+[0-9]+$/.test(a)).map(([a,cell])=>({a,...X.decode_cell(a),cell,text:norm(cell.v)}));
@@ -2954,10 +3034,10 @@
       }
       return result;
     };
-    const now=lookup(current),prior=lookup(archive.Sheets['BOD JML SDM']),plan=lookup(current,'PLAN '+(priorYear+1));
+    const now=lookup(current),prior=lookup(archive.Sheets['BOD JML SDM']),priorYtd=lookup(sameMonth.Sheets['BOD JML SDM']),plan=lookup(current,'PLAN '+(priorYear+1));
     for(const [offset,key] of [[6,'total'],[7,'base'],[8,'ethical'],[9,'export']]){
       const r=workbook.humanResourcesCostRange.first+offset;
-      for(const [col,entry,linked] of [[4,now[key],true],[2,prior[key],false],[5,plan[key],true]]){
+      for(const [col,entry,linked] of [[4,now[key],true],[2,prior[key],false],[3,priorYtd[key],false],[5,plan[key],true]]){
         if(!entry)continue;
         const target=report[X.encode_cell({r,c:col})];
         if(typeof entry.value!=='number'||!Number.isFinite(entry.value))continue;
@@ -3551,7 +3631,7 @@
     const write=(r,c,value,formula)=>{
       const address=utils.encode_cell({r,c}),cell={...(sheet[address]||{}),t:numeric(value)?"n":"s",v:numeric(value)?value:"",z:"0.00%"};
       delete cell.f;delete cell.F;delete cell.w;
-      if(numeric(value))cell.f=formula;
+      if(formula)cell.f=numeric(value)?formula:'IFERROR('+formula+',"")';
       sheet[address]=cell;
     };
     const sourceRow=(source,label)=>{
@@ -3584,7 +3664,7 @@
             const previousRefs=previous<0?[]:members.map(row=>utils.encode_cell({r:row,c:previous}));
             const previousSum=previousRefs.length?sum(previousRefs):null;
             const growth=numeric(a)&&numeric(previousSum)&&previousSum!==0?a/previousSum-1:null;
-            write(r,destination+1,growth,"("+aRefs.join("+")+")/("+previousRefs.join("+")+")-1");
+            write(r,destination+1,growth,previousRefs.length?"("+aRefs.join("+")+")/("+previousRefs.join("+")+")-1":null);
           }else write(r,destination+1,numeric(ratio)?ratio-1:null,formula+"-1");
           return;
         }
@@ -4317,9 +4397,14 @@
       console.warn("Data REV EDP tidak tersedia; struktur template tetap dimasukkan:", error);
       revenueAchievement = null;
     }
-    let previousRevenueAchievement = null;
+    let previousRevenueAchievement = null, previousAnnualRevenue = null;
+    const priorAnnualTotals = new Map();
     try {
-      previousRevenueAchievement = await loadRevenueAchievement(previousYear + "-12");
+      [previousRevenueAchievement, previousAnnualRevenue] = await Promise.all([
+        loadRevenueAchievement(previousYear + String(period).slice(4)),
+        reportMonth === 12 ? null : loadRevenueAchievement(previousYear + "-12")
+      ]);
+      previousAnnualRevenue ||= previousRevenueAchievement;
     } catch (error) {
       console.warn("Data REV EDP tahun sebelumnya tidak tersedia:", error);
     }
@@ -4730,14 +4815,27 @@
           rowIndexes.set("EXIST ETHICAL", rowIndexes.get("EXIST ETHICAL") ?? headerIndex + 25);
           rowIndexes.set("NP ETHICAL", rowIndexes.get("NP ETHICAL") ?? headerIndex + 26);
           rowIndexes.set("TOTAL ETHICAL", rowIndexes.get("TOTAL ETHICAL") ?? headerIndex + 27);
+          const aggregateRevenue = records => {
           const monthly = new Map();
-          previousRevenueAchievement.rows.forEach((record) => {
+          (records || []).forEach((record) => {
             const values = Array.isArray(record.revMonths) ? record.revMonths : [];
             if (!record.code) return;
             const aggregate = monthly.get(record.code) || Array(12).fill(0);
             for (let i = 0; i < 12; i++) aggregate[i] += Number(values[i]) || 0;
             monthly.set(record.code, aggregate);
           });
+          return monthly;
+          };
+          const monthly = aggregateRevenue(previousRevenueAchievement.rows);
+          const annualMonthly = aggregateRevenue(previousAnnualRevenue?.rows);
+          const annualForLabel = label => {
+            const match = /^(EXIST|NP|TOTAL) (GB ([1-6])|ETHICAL)$/.exec(label);
+            if (!match) return null;
+            const codes = match[3] ? ['existing'+match[3],'new'+match[3]] : ['ethicalExisting','ethicalNew'];
+            const selected = match[1] === 'EXIST' ? [codes[0]] : match[1] === 'NP' ? [codes[1]] : codes;
+            const parts = selected.map(code=>annualMonthly.get(code)).filter(Boolean);
+            return parts.length ? Array.from({length:12},(_,i)=>parts.reduce((sum,v)=>sum+(v[i]||0),0)) : null;
+          };
           const rows = [];
           for (const gb of allowedGbs) {
             rows.push(["EXIST GB " + gb, monthly.get("existing" + gb)]);
@@ -4760,9 +4858,12 @@
             const row = rowIndexes.get(label);
             if (row == null || !values) return;
             const ytd = values.slice(0, reportMonth).reduce((sum, value) => sum + (Number(value) || 0), 0);
-            monthColumns.forEach((column, index) => setValue(row, column, Number(values[index]) || 0));
+            const annual = annualForLabel(label);
+            monthColumns.forEach((column, index) => setValue(row, column, Number((index < reportMonth ? values : annual)?.[index]) || 0));
             setValue(row, ytdColumn, ytd);
-            setValue(row, totalColumn, values.reduce((sum, value) => sum + (Number(value) || 0), 0));
+            const total = (annual || values).reduce((sum,value)=>sum+(Number(value)||0),0);
+            setValue(row, totalColumn, total);
+            priorAnnualTotals.set('REVENUE TAHUN '+previousYear+'|'+label,total/1000);
           });
         }
       }
@@ -4772,12 +4873,19 @@
       const grid = global.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: true });
       const start = grid.findIndex((row) => String(row[0]).trim() === "BIAYA TAHUN " + biayaYear);
       if (start < 0) continue;
-      let data = null;
+      let data = null, annualData = null;
       try {
-        const response = await fetchReportApi(new URL("biaya_api.php", apiBase).href + "?period=" + biayaYear + (biayaYear === reportYear ? String(period).slice(4) : "-12"), { cache: "no-store" });
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || "Data biaya gagal dibaca.");
-        data = result.data;
+        const readCost = async sourcePeriod => {
+          const response = await fetchReportApi(new URL("biaya_api.php", apiBase).href + "?period=" + sourcePeriod, {cache:"no-store"});
+          const result = await response.json();
+          if (!response.ok || !result.success) throw new Error(result.message || "Data biaya gagal dibaca.");
+          return result.data;
+        };
+        [data,annualData] = await Promise.all([
+          readCost(biayaYear + String(period).slice(4)),
+          biayaYear===previousYear && reportMonth!==12 ? readCost(biayaYear+'-12') : null
+        ]);
+        annualData ||= data;
       } catch (error) { console.warn("Data biaya tidak tersedia:", error); }
       const height = 29;
       const copies = {};
@@ -4807,29 +4915,27 @@
       const range = global.XLSX.utils.decode_range(sheet["!ref"]); range.e.r += height; sheet["!ref"] = global.XLSX.utils.encode_range(range);
       replaceCellText("A"+(start+1), "TARGET BIAYA "+biayaYear);
       const sum = (values) => values.some((v)=>v !== null) ? values.reduce((n,v)=>n+(v ?? 0),0) : null;
+      const costMonths = (snapshot,type,label) => {
+        const empty=Array(12).fill(null),match=/^(EXIST|NP|TOTAL) GB ([1-6])$/.exec(label);
+        if(!match)return empty;
+        const a=snapshot?.[type]?.['existing'+match[2]]||empty,b=snapshot?.[type]?.['new'+match[2]]||empty;
+        let values=match[1]==='EXIST'?a:match[1]==='NP'?b:a.map((v,j)=>v===null&&b[j]===null?null:(v??0)+(b[j]??0));
+        // Historical 2026 GB5 source units are attached to that data year.
+        if(type==='target'&&biayaYear===2026&&match[2]==='5'){
+          values=values.map(v=>v===null?null:v/1000);
+          if(match[1]==='EXIST')values=values.map(v=>v===null?null:v/1000);
+          if(match[1]==='TOTAL')values=a.map((v,j)=>v===null&&b[j]===null?null:(v??0)/1000000+(b[j]??0)/1000);
+        }
+        return values;
+      };
       for (const [type, offset] of [["target",0],["actual",height]]) {
         for (let i=2;i<height;i++) {
           const row = start+offset+i;
           const label = String(sheet["B"+(row+1)]?.v || "").trim().toUpperCase();
-          const match = /^(EXIST|NP|TOTAL) GB ([1-6])$/.exec(label);
-          let values = Array(12).fill(null);
-          if (match) {
-            const a = data?.[type]?.["existing"+match[2]] || values;
-            const b = data?.[type]?.["new"+match[2]] || values;
-            values = match[1] === "EXIST" ? a : match[1] === "NP" ? b : a.map((v,j)=>v===null && b[j]===null ? null : (v??0)+(b[j]??0));
-            if (type === "target" && biayaYear === 2026 && match[2] === "5") {
-              values = values.map((value) => value === null ? null : value / 1000);
-            }
-          }
-          if (type === "target" && biayaYear === 2026 && label === "EXIST GB 5") {
-            values = values.map((value) => value === null ? null : value / 1000);
-          }
-          if (type === "target" && biayaYear === 2026 && label === "TOTAL GB 5") {
-            const existing = data?.target?.existing5 || Array(12).fill(null);
-            const newProduct = data?.target?.new5 || Array(12).fill(null);
-            values = existing.map((value, index) => value === null && newProduct[index] === null ? null : (value ?? 0) / 1000000 + (newProduct[index] ?? 0) / 1000);
-          }
-          const amounts = [sum(values.slice(0,reportMonth)), ...values, sum(values)];
+          const values=costMonths(data,type,label),annualValues=costMonths(annualData,type,label);
+          if(biayaYear===previousYear)priorAnnualTotals.set((type==='target'?'TARGET BIAYA ':'BIAYA TAHUN ')+biayaYear+'|'+label,sum(annualValues));
+          const visible=values.map((v,i)=>i<reportMonth?v:annualValues[i]);
+          const amounts = [sum(values.slice(0,reportMonth)), ...visible, sum(annualValues)];
           amounts.forEach((value,j)=>{
             const key = global.XLSX.utils.encode_cell({r:row,c:j+2});
             const cell = {...sheet[key],t:value===null?"z":"n",v:value,z:"#,##0;[Red]-#,##0"};
@@ -4912,6 +5018,25 @@
       }
     }
     global.formulaEdpYtdAndTotals(sheet,period);
+    // FY is an annual snapshot, independently of the selected-month comparison.
+    let annualSection='';const finalGrid=global.XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:true});
+    const mcmAnnual=[],annualReferences=new Map();
+    finalGrid.forEach((row,r)=>{
+      if(/^(?:(?:REVENUE|BIAYA|MCM) TAHUN|TARGET BIAYA|TARGET SELL OUT) 20\d{2}$/.test(String(row[0])))annualSection=String(row[0]);
+      const label=String(row[1]||'').trim().toUpperCase().replace(/ ETH$/, ' ETHICAL');
+      const key=annualSection+'|'+label;
+      annualReferences.set(key,'P'+(r+1));
+      if(priorAnnualTotals.has(key)){
+        const value=priorAnnualTotals.get(key),address='P'+(r+1);
+        sheet[address]={...sheet[address],t:value===null?'z':'n',v:value};delete sheet[address].f;delete sheet[address].w;
+      }
+      if(annualSection==='MCM TAHUN '+previousYear&&/^(EXIST|NP|TOTAL) (GB [1-6]|ETHICAL)$/.test(label))mcmAnnual.push({address:'P'+(r+1),label});
+    });
+    for(const {address,label} of mcmAnnual){
+      const revenue=annualReferences.get('REVENUE TAHUN '+previousYear+'|'+label),cost=annualReferences.get('BIAYA TAHUN '+previousYear+'|'+label);
+      const a=sheet[revenue]?.v,b=sheet[cost]?.v;
+      if(typeof a==='number'&&typeof b==='number')sheet[address]={...sheet[address],t:'n',v:a-b,f:revenue+'-'+cost};
+    }
     const existingIndex = workbook.SheetNames.indexOf(TEMPLATE_NAME);
     if (existingIndex < 0) {
       global.XLSX.utils.book_append_sheet(workbook, sheet, TEMPLATE_NAME);
