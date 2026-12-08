@@ -22,9 +22,9 @@ try {
         echo json_encode(['success'=>true,'section'=>'DAFTAR','period'=>$period]);
     }else{
         $conn=openReportConnection();
-        if(($_GET['exact']??'')==='1'){
+        if(($_GET['exact']??'')==='1'||($_GET['history']??'')==='1'){
             $record=findDaftarInput($conn,$period);
-            if(!$record||$record['report_period']!==$period){echo json_encode(['success'=>true,'base64'=>null]);return;}
+            if(!$record|| (($_GET['history']??'')!=='1'&&$record['report_period']!==$period)){echo json_encode(['success'=>true,'base64'=>null]);return;}
             $bytes=base64_decode($record['base64'],true);
             if($bytes===false)throw new RuntimeException('File DAFTAR tersimpan tidak valid.');
         }else $bytes=loadDaftarInputTemplateOds($conn,$period);

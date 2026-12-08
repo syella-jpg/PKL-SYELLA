@@ -10,7 +10,7 @@ function build(value){
  const before=JSON.parse(JSON.stringify(ib));ctx.window.appendMcmReportTable(book,'2026-09');
  const sheet=book.Sheets.LAPORAN,rows=XLSX.utils.sheet_to_json(sheet,{header:1});const row=rows.findIndex(r=>r[1]==='EBITDA IB')+1;
  assert.ok(row>0);assert.equal(sheet['G'+row].v,value);
- if(typeof value==='number')assert.equal(sheet['G'+row].f,"'IB'!D23");else assert.ok(!sheet['G'+row].f);
+ assert.equal(sheet['G'+row].f,"'IB'!D23");
  for(const col of ['C','D','E','F'])assert.equal(sheet[col+row].v,99);
  assert.deepEqual(ib,before);
 }

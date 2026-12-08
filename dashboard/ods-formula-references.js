@@ -22,20 +22,44 @@
  }
  function fixReportFormulaReferences(workbook,zip,X){
   const entry=X.CFB.find(zip,'content.xml');if(!entry)return;
+  const repeat=(item,key,count)=>{
+   const tag=item.match(/^<[^>]*>/)[0];let changed=tag.replace(new RegExp(' table:'+key+'="[^"]*"'),'');
+   if(count>1)changed=changed.replace(/\/?>(?=$)/,end=>' table:'+key+'="'+count+'"'+end);
+   return changed+item.slice(tag.length);
+  };
+  const split=(item,key,start,count,points,change)=>{
+   let out='',cursor=start;
+   for(const at of points.filter(at=>at>=start&&at<start+count).sort((a,b)=>a-b)){
+    if(at>cursor)out+=repeat(item,key,at-cursor);
+    out+=change(repeat(item,key,1),at);cursor=at+1;
+   }
+   if(cursor<start+count)out+=repeat(item,key,start+count-cursor);
+   return out;
+  };
   let content=new TextDecoder().decode(entry.content);
   content=content.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
    const name=table.slice(0,table.indexOf('>')+1).match(/\btable:name="([^"]+)"/)?.[1];
    const sheet=Object.entries(workbook.Sheets).find(([key])=>xml(key)===name)?.[1];if(!sheet)return table;
-   let r=0;
-   return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,row=>{
-    const current=r;r+=Number(row.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);let c=0;
-    return row.replace(/<table:(table-cell|covered-table-cell)\b[^>]*?(?:\/>|>[\s\S]*?<\/table:\1>)/g,cell=>{
-     const tag=cell.match(/^<[^>]*>/)[0],col=c;c+=Number(tag.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);
-     const formula=sheet[X.utils.encode_cell({r:current,c:col})]?.f;if(!formula)return cell;
-     const attribute='table:formula="'+xml(toOpenFormula(formula))+'"';
-     const opening=/\btable:formula=/.test(tag)?tag.replace(/table:formula="[^"]*"/,()=>attribute):tag.replace(/(\/?>)$/,ending=>' '+attribute+ending);
-     return cell.replace(tag,()=>opening);
-    });
+   const formulas=new Map();
+   for(const [address,cell]of Object.entries(sheet)){
+    if(address.startsWith('!')||!cell?.f)continue;
+    const {r,c}=X.utils.decode_cell(address);if(!formulas.has(r))formulas.set(r,new Map());formulas.get(r).set(c,cell.f);
+   }
+   if(!formulas.size)return table;
+   let r=0;return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,row=>{
+    const count=Number(row.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);
+    const result=split(row,'number-rows-repeated',r,count,[...formulas.keys()],(single,at)=>{
+     let c=0;const rowFormulas=formulas.get(at);
+     return single.replace(/<table:(table-cell|covered-table-cell)\b[^>]*?(?:\/>|>[\s\S]*?<\/table:\1>)/g,cell=>{
+      const count=Number(cell.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);
+      const result=split(cell,'number-columns-repeated',c,count,[...rowFormulas.keys()],(single,at)=>{
+       if(/^<table:covered-table-cell/.test(single))return single;
+       const tag=single.match(/^<[^>]*>/)[0],attribute='table:formula="'+xml(toOpenFormula(rowFormulas.get(at)))+'"';
+       const opening=/\btable:formula=/.test(tag)?tag.replace(/table:formula="[^"]*"/,()=>attribute):tag.replace(/(\/?>)$/,ending=>' '+attribute+ending);
+       return single.replace(tag,()=>opening);
+      });c+=count;return result;
+     });
+    });r+=count;return result;
    });
   });
   X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(content));

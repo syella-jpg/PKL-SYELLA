@@ -17,7 +17,7 @@ assert.equal(sheet.H6.v,.5);assert.equal(sheet.I6.v,.25);
 assert.equal(sheet.H6.f,'G6/F6');assert.equal(sheet.I6.f,'G6/E6');
 assert.equal(sheet.H6.z,'0.00%');assert.equal(sheet.I6.z,'0.00%');
 assert.equal(sheet.H7.v,0);assert.equal(sheet.I7.v,0);
-for(const r of [8,9])for(const c of ['H','I']){assert.equal(sheet[c+r].v,'');assert.ok(!sheet[c+r].f);}
+for(const r of [8,9])for(const c of ['H','I']){assert.equal(sheet[c+r].v,'');assert.equal(sheet[c+r].f,`IFERROR(G${r}/${c==='H'?'F':'E'}${r},"")`);}
 assert.equal(sheet.H10.v,-.5);assert.equal(sheet.I10.v,-.25);
 for(const [key,value]of Object.entries(before))if(!/^[HI](6|7|8|9|10)$/.test(key))assert.deepEqual(sheet[key],value);
 const roundtrip=XLSX.read(XLSX.write({SheetNames:['LAPORAN'],Sheets:{LAPORAN:sheet}},{type:'buffer',bookType:'ods'}),{type:'buffer',cellNF:true});

@@ -9,7 +9,7 @@ assert.equal(sheet.H6.f,'G6/F6');assert.equal(sheet.I6.f,'G6/E6');assert.equal(s
 for(const c of ['H','I','J'])assert.equal(sheet[c+'6'].z,'0.00%');
 for(const [key,value]of Object.entries(before))if(!['H6','I6','J6'].includes(key))assert.deepEqual(sheet[key],value);
 sheet.G6.v=0;ctx.window.fillMcmEthicalRatios(book);assert.equal(sheet.H6.v,0);assert.equal(sheet.I6.v,0);assert.equal(sheet.J6.v,-1);
-sheet.D6.v=0;ctx.window.fillMcmEthicalRatios(book);assert.equal(sheet.J6.v,'');assert.ok(!sheet.J6.f);
+sheet.D6.v=0;ctx.window.fillMcmEthicalRatios(book);assert.equal(sheet.J6.v,'');assert.equal(sheet.J6.f,'IFERROR(G6/D6-1,"")');
 sheet.G6.v=100;sheet.F6.v=0;sheet.E6.v='';sheet.D6.v='';ctx.window.fillMcmEthicalRatios(book);
-for(const c of ['H','I','J']){assert.equal(sheet[c+'6'].v,'');assert.ok(!sheet[c+'6'].f);}
+for(const c of ['H','I','J']){assert.equal(sheet[c+'6'].v,'');assert.equal(sheet[c+'6'].f,`IFERROR(G6/${{H:'F',I:'E',J:'D'}[c]}6${c==='J'?'-1':''},"")`);}
 console.log('PASS only MCM ETHICAL H/I/J, percentage format, exact growth order, zero/blank inputs and divisors, other cells unchanged');

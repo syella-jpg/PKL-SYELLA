@@ -333,8 +333,16 @@
   };
   global.replaceLaunchTemplateSheet=async function(workbook,period,nativeBase64){
     if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period))throw new Error("Periode LAUNCH tidak valid.");
-    const native=nativeBase64||await loadUpbReportData("launch_input_api.php",period);
+    let native=nativeBase64||await loadUpbReportData("launch_input_api.php",period);
     const X=global.XLSX,zip=X.CFB.read(native,{type:"base64"}),styles=X.CFB.find(zip,"styles.xml");
+    const content=X.CFB.find(zip,'content.xml');
+    if(content){
+      const xml=new TextDecoder().decode(content.content),years=new Set([...xml.matchAll(/>TARGET TOTAL TAHUN (20\d{2})</g)].map(m=>m[1]));
+      if(years.size===1){
+        const revised=xml.replace(/>TARGET TOTAL TAHUN 20\d{2}</g,'>TARGET TOTAL TAHUN '+period.slice(0,4)+'<');
+        if(revised!==xml){X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(revised));native=X.CFB.write(zip,{type:'base64',fileType:'zip',compression:true});}
+      }
+    }
     if(styles)X.CFB.utils.cfb_add(zip,"styles.xml",new TextEncoder().encode(new TextDecoder().decode(styles.content).replace(/<style:map\b[^>]*\/>/g,"")));
     const source=X.read(X.CFB.write(zip,{type:"array",fileType:"zip",compression:true}),{type:"array",cellStyles:true,cellNF:true,cellFormula:true});
     const sheet=source.Sheets.LAUNCH||source.Sheets[source.SheetNames[0]];
@@ -646,7 +654,7 @@
         const heading=row.find(v=>/^(?:SALES MNJ TH|BIAYA PROMOSI MNJ TH|BIAYA NON PRODUCT)/.test(norm(v)));
         if(heading){section=norm(heading);columns=[];seen.clear();}
         const totals=row.map((v,c)=>/^(?:TOTAL|TOTAL REALISASI)$/.test(norm(v))?c:-1).filter(c=>c>=15);
-        if(totals.length){columns=[...totals,...Array.from({length:12-month},(_,i)=>i+month+3)];return;}
+        if(totals.length){columns=[...totals,...Array.from({length:12},(_,i)=>i+3)];return;}
         const label=norm(row[1]);if(!section||!label||!columns.length)return;
         const n=seen.get(label)||0;seen.set(label,n+1);
         for(const c of columns)out.set(section+'|'+label+'|'+n+'|'+c,X.encode_cell({r,c}));
@@ -654,8 +662,11 @@
     };
     const totals=entries(annual);
     for(const [key,address] of entries(sheet)){
-      const source=annual[totals.get(key)];if(!source||typeof source.v==='string'&&source.v!==''&&!Number.isFinite(Number(source.v)))continue;
-      sheet[address]={...(sheet[address]||{}),t:source.t,v:source.v};
+      const source=annual[totals.get(key)],existing=sheet[address],column=X.decode_cell(address).c;
+      // Earlier months use the selected snapshot; fill only genuinely absent inputs.
+      if(column>=3&&column<month+3&&existing?.v!==undefined&&existing.v!==null&&existing.v!=='')continue;
+      if(!source||source.v===undefined||source.v===null||source.v===''||!Number.isFinite(Number(source.v)))continue;
+      sheet[address]={...(existing||{}),t:'n',v:Number(source.v)};
       delete sheet[address].f;delete sheet[address].F;delete sheet[address].w;
     }
   };
@@ -712,7 +723,7 @@
     global.populateBodMnjYtd(current, period);
     if (previous) {
       global.populateBodMnjYtd(previous, (year - 1) + period.slice(4));
-      if(previousAnnual)global.mergeBodMnjAnnualTotals(previous,previousAnnual,Number(period.slice(5)));
+      if(previousAnnual){global.mergeBodMnjAnnualTotals(previous,previousAnnual,Number(period.slice(5)));global.populateBodMnjYtd(previous,(year-1)+period.slice(4));}
     }
     const sheet = global.combineBodMnjSheets(current, previous);
     global.scaleBodNonProduct2025(sheet);
@@ -772,7 +783,7 @@
       const cell=target[address] || (target[address]={});
       delete cell.f;delete cell.F;delete cell.w;
       cell.t=number===null?"s":"n";cell.v=number===null?"":number;cell.z="#,##0;[Red]-#,##0";
-      if(number!==null)cell.f="'BOD MNJ'!"+ref;
+      cell.f="'BOD MNJ'!"+ref;
     }
     for(const [column,count] of [["C",Number(period.slice(5,7))],["P",12]]) {
       const selected=values.slice(0,count),cell=target[column+(to+1)] || (target[column+(to+1)]={});
@@ -1985,6 +1996,7 @@
       ebitdaAchievement.f = "'IB'!D23";
     } else {
       ebitdaAchievement.t = "s"; ebitdaAchievement.v = "";
+      ebitdaAchievement.f = "'IB'!D23";
     }
     sheet["!rows"] = sheet["!rows"] || [];
     sheet["!rows"][first] = { hpt: 28 };
@@ -2128,7 +2140,7 @@
         delete cell.f; delete cell.F; delete cell.w;
         cell.z="0.00%";
         if (!numeric(achievement) || !numeric(denominator) || denominator===0) {
-          cell.t="s"; cell.v=""; continue;
+          cell.t="s"; cell.v="";cell.f='IFERROR(G'+(row+1)+'/'+targetAddress+',"")';continue;
         }
         cell.t="n"; cell.v=achievement/denominator;
         cell.f="G"+(row+1)+"/"+targetAddress;
@@ -2149,7 +2161,7 @@
       delete cell.f; delete cell.F; delete cell.w;
       cell.z="0.00%";
       if (!numeric(achievement) || !numeric(prior) || prior===0) {
-        cell.t="s"; cell.v=""; continue;
+        cell.t="s"; cell.v="";cell.f='IFERROR(G'+r+'/D'+r+'-1,"")';continue;
       }
       cell.t="n"; cell.v=achievement/prior-1;
       cell.f="G"+r+"/D"+r+"-1";
@@ -2226,7 +2238,7 @@
       const a=sheet[numerator+r]?.v,b=sheet[denominator+r]?.v;
       const cell=sheet[column+r] || (sheet[column+r]={});
       delete cell.f;delete cell.F;delete cell.w;cell.z="0.00%";
-      if(!numeric(a)||!numeric(b)||b===0){cell.t="s";cell.v="";continue;}
+      if(!numeric(a)||!numeric(b)||b===0){cell.t="s";cell.v="";cell.f='IFERROR('+numerator+r+'/'+denominator+r+(growth?'-1':'')+',"")';continue;}
       cell.t="n";cell.v=a/b-(growth?1:0);
       cell.f=numerator+r+"/"+denominator+r+(growth?"-1":"");
     }
@@ -2314,7 +2326,7 @@
       const a=sheet[numerator+r]?.v,b=sheet[denominator+r]?.v;
       const cell=sheet[column+r] || (sheet[column+r]={});
       delete cell.f;delete cell.F;delete cell.w;cell.z="0.00%";
-      if(!numeric(a)||!numeric(b)||b===0){cell.t="s";cell.v="";continue;}
+      if(!numeric(a)||!numeric(b)||b===0){cell.t="s";cell.v="";cell.f='IFERROR('+numerator+r+'/'+denominator+r+(growth?'-1':'')+',"")';continue;}
       cell.t="n";cell.v=a/b-(growth?1:0);
       cell.f=numerator+r+"/"+denominator+r+(growth?"-1":"");
     }
@@ -2913,8 +2925,9 @@
         const i=names.indexOf(name);if(i<0)continue;
         const address=X.encode_cell({r:cell.r,c:monthHeader.c}),value=source[address];
         const target=report[X.encode_cell({r:block.first+(section.kind==='external'?4:14)+i,c:col})];
+        target.f="'SERVICE LEVEL'!"+address;
         if(typeof value?.v!=='number'||!Number.isFinite(value.v))continue;
-        target.t='n';target.v=value.v;target.f="'SERVICE LEVEL'!"+address;
+        target.t='n';target.v=value.v;
         target.z='0.00%';delete target.w;
       }
     }
@@ -3043,6 +3056,7 @@
       for(const [col,entry,linked] of [[4,now[key],true],[2,prior[key],false],[3,priorYtd[key],false],[5,plan[key],true]]){
         if(!entry)continue;
         const target=report[X.encode_cell({r,c:col})];
+        if(linked)target.f="'BOD JML SDM'!"+entry.a;
         if(typeof entry.value!=='number'||!Number.isFinite(entry.value))continue;
         target.t='n';target.v=entry.value;target.z='#,##0';delete target.w;delete target.f;
         if(linked)target.f="'BOD JML SDM'!"+entry.a;
@@ -3149,7 +3163,7 @@
         const target=sheet[denominator+r]?.v,valid=typeof actual==='number'&&Number.isFinite(actual)&&typeof target==='number'&&Number.isFinite(target)&&target!==0;
         const address=output+r,cell={...(sheet[address]||{}),t:valid?'n':'s',v:valid?actual/target:'',z:'0.00%'};
         delete cell.f;delete cell.F;delete cell.w;
-        if(valid)cell.f='D'+r+'/'+denominator+r;
+        cell.f='IFERROR(D'+r+'/'+denominator+r+',"")';
         sheet[address]=cell;
       }
     }
@@ -3160,10 +3174,10 @@
 
   global.fillOnTimeFormulationPriorActuals = async function(workbook,period){
     const year=Number(period.slice(0,4))-1;
-    const response=await fetchReportApi(apiBase+"daftar_input_api.php?"+new URLSearchParams({period:year+"-12",exact:"1"}),{cache:"no-store"});
+    const response=await fetchReportApi(apiBase+"daftar_input_api.php?"+new URLSearchParams({period:year+"-12",history:"1"}),{cache:"no-store"});
     const result=await response.json();
     if(!response.ok||!result.success)throw new Error(result.message||"Data DAFTAR Desember "+year+" gagal dimuat.");
-    // Missing prior-year uploads remain empty, never substitute a different month.
+    // Read the latest saved snapshot within the prior year without relabeling it as December.
     if(!result.base64)return;
     const X=global.XLSX,zip=X.CFB.read(result.base64,{type:"base64"}),styles=X.CFB.find(zip,"styles.xml");
     if(styles)X.CFB.utils.cfb_add(zip,"styles.xml",new TextEncoder().encode(new TextDecoder().decode(new Uint8Array(styles.content)).replace(/<style:map\b[^>]*\/>/g,"")));
@@ -3173,8 +3187,9 @@
     const norm=v=>String(v??"").trim().toUpperCase().replace(/\s+/g," ");
     const cells=s=>Object.entries(s).filter(([a])=>/^[A-Z]+\d+$/.test(a)).map(([a,cell])=>({...X.utils.decode_cell(a),cell,text:norm(cell.v)})).sort((a,b)=>a.r-b.r||a.c-b.c);
     const data=cells(sheet),report=workbook.Sheets.LAPORAN,target=cells(report);
-    const ytd=data.find(c=>new RegExp("^YTD (?:DEC|DES|DESEMBER|DECEMBER) "+year+"$").test(c.text));
-    if(!ytd)throw new Error("Ringkasan YTD Desember "+year+" pada DAFTAR tidak ditemukan.");
+    const ytd=data.find(c=>new RegExp("^YTD (?:DEC|DES|DESEMBER|DECEMBER) "+year+"$").test(c.text))
+      ||data.find(c=>new RegExp("^YTD [A-Z]+ "+year+"$").test(c.text));
+    if(!ytd)throw new Error("Ringkasan YTD tahun "+year+" pada DAFTAR tidak ditemukan.");
     const end=data.find(c=>c.r>ytd.r&&/^(?:YTD |TARGET TOTAL TAHUN )/.test(c.text))?.r??Infinity;
     const top=target.find(c=>c.c===0&&c.text==="ON TIME FORMULATION");
     if(!top)throw new Error("Tabel ON TIME FORMULATION tidak ditemukan.");
@@ -3280,7 +3295,7 @@
     const prior=section(year-1),current=section(year),numeric=v=>typeof v==="number"&&Number.isFinite(v);
     const put=(r,c,value,formula,percent=false)=>{
       const address=X.encode_cell({r,c}),valid=numeric(value),cell={...(report[address]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.00%":"#,##0"};
-      delete cell.f;delete cell.F;delete cell.w;if(valid)cell.f=formula;report[address]=cell;
+      delete cell.f;delete cell.F;delete cell.w;if(formula)cell.f=valid?formula:'IFERROR('+formula+',"")';report[address]=cell;
     };
     for(let r=first+3;r<target.length;r++){
       if(norm(target[r][0])&&!/^\d+$/.test(norm(target[r][0])))break;
@@ -3348,7 +3363,7 @@
     if(top>=0)for(let r=top+1;r<data.length;r++)if(data[r].some(v=>/^UPB BJ KONIMEX TH\.?\s*20\d{2}\s*\(/.test(norm(v)))){bottom=r;break;}
     let totalColumn=-1,firstMonth=-1;if(top>=0)for(let r=top;r<Math.min(top+4,bottom);r++)for(let c=0;c<data[r].length;c++){const label=norm(data[r][c]);if(/^TOTAL\s*\(\s*000\s*\)$/.test(label))totalColumn=c;if(label==="JAN"||label==="JANUARI")firstMonth=c;}
     const numeric=v=>typeof v==="number"&&Number.isFinite(v);
-    const put=(row,col,value,formula)=>{if(row===undefined)return;const address=X.encode_cell({r:row,c:col}),valid=numeric(value),cell={...(report[address]||{}),t:valid?"n":"s",v:valid?value:"",z:"#,##0"};delete cell.f;delete cell.F;delete cell.w;if(valid&&formula)cell.f=formula;report[address]=cell;};
+    const put=(row,col,value,formula)=>{if(row===undefined)return;const address=X.encode_cell({r:row,c:col}),valid=numeric(value),cell={...(report[address]||{}),t:valid?"n":"s",v:valid?value:"",z:"#,##0"};delete cell.f;delete cell.F;delete cell.w;if(formula)cell.f=valid?formula:'IFERROR('+formula+',"")';report[address]=cell;};
     for(const label of ["FARMASI","SOBISCO","CANDY"]){let row=-1,labelColumn=-1;if(top>=0)for(let r=top+1;r<bottom;r++){const c=data[r].findIndex(v=>norm(v).replace(/\s/g,"")==="TOTAL"+label);if(c>=0){row=r;labelColumn=c;break;}}
       let leftColumn=-1;if(row>=0)for(let c=labelColumn+1;c<(firstMonth>=0?firstMonth:labelColumn+3);c++)if(numeric(data[row][c])){leftColumn=c;break;}
       for(const [dest,col]of (currentYear?[[4,leftColumn]]:[[2,totalColumn],[3,leftColumn]])){const ref=row>=0&&col>=0?X.encode_cell({r:row,c:col}):null,value=ref?source?.[ref]?.v:null;put(rows[label],dest,value,ref?"'"+sourceName.replace(/'/g,"''")+"'!"+ref:null);}
@@ -3378,7 +3393,7 @@
     const groups={[fm]:["PROD FARMASI 1A","PROD FARMASI 1B","PROD FARMASI 2","PROD NATPRO","SUPPLY PLANNING FM"],[fd]:["PROD FOOD 1","PROD FOOD 2","SUPPLY PLANNING FOOD"]};
     if(packaging||wip)groups[fm].push("PROD FARMASI 1/EFF");
     const numeric=v=>typeof v==="number"&&Number.isFinite(v);
-    const put=(r,c,value,formula)=>{if(r===undefined)return;const address=X.encode_cell({r,c}),valid=numeric(value),cell={...(report[address]||{}),t:valid?"n":"s",v:valid?value:"",z:"#,##0"};delete cell.f;delete cell.F;delete cell.w;if(valid&&formula)cell.f=formula;report[address]=cell;};
+    const put=(r,c,value,formula)=>{if(r===undefined)return;const address=X.encode_cell({r,c}),valid=numeric(value),cell={...(report[address]||{}),t:valid?"n":"s",v:valid?value:"",z:"#,##0"};delete cell.f;delete cell.F;delete cell.w;if(formula)cell.f=valid?formula:'IFERROR('+formula+',"")';report[address]=cell;};
     const year=Number(period.slice(0,4));
     for(const [dest,y,kind] of [[2,year-1,"TOTAL"],[3,year-1,"YTD"],[4,year,"YTD"]]){
       const title=new RegExp("^RUSAK PRODUKSI "+(wip?"WIP":packaging?"EMBALLAGE":"BAHAN BAKU")+" TAHUN "+y+"(?: |$)");
@@ -3430,7 +3445,7 @@
         const refs=members.map(name=>rows[name]===undefined?null:X.encode_cell({r:rows[name],c:col})),values=refs.map(a=>a?sheet[a]?.v:null);
         const valid=values.every(v=>typeof v==="number"&&Number.isFinite(v)),address=X.encode_cell({r:row,c:col});
         const cell={...(sheet[address]||{}),t:valid?"n":"s",v:valid?values.reduce((a,b)=>a+b,0):"",z:"#,##0"};delete cell.f;delete cell.F;delete cell.w;
-        if(valid)cell.f=refs.join("+");sheet[address]=cell;
+        if(refs.length&&refs.every(Boolean))cell.f=refs.join("+");sheet[address]=cell;
       }
     }
   };
@@ -3462,7 +3477,7 @@
     const divide=(r,c,a,b)=>{
       const numerator=a?sheet[a]?.v:null,denominator=b?sheet[b]?.v:null,valid=numeric(numerator)&&numeric(denominator)&&denominator!==0;
       const ref=X.encode_cell({r,c}),cell={...(sheet[ref]||{}),t:valid?"n":"s",v:valid?numerator/denominator-(c===9?1:0):"",z:"0.00%"};delete cell.f;delete cell.F;delete cell.w;
-      if(valid)cell.f=a+"/"+b+(c===9?"-1":"");sheet[ref]=cell;
+      if(a&&b)cell.f='IFERROR('+a+"/"+b+(c===9?"-1":"")+',"")';sheet[ref]=cell;
     };
     const labels=new Set(["UPB (000) KONIMEX","BARANG JADI","FARMASI","SOBISCO","CANDY","RUSAK PRODUKSI NON BARANG JADI","BAHAN BAKU","BB FM","BB FD","KEMASAN","BK FM","BK FD","WIP","WIP FM","WIP FD"]);
     for(let r=first+3;r<grid.length;r++){
@@ -3511,7 +3526,7 @@
       const actual=X.encode_cell({r,c:4}),prior=X.encode_cell({r,c:3}),address=X.encode_cell({r,c:5}),a=sheet[actual]?.v,b=sheet[prior]?.v;
       const valid=typeof a==="number"&&Number.isFinite(a)&&typeof b==="number"&&Number.isFinite(b)&&b!==0;
       const cell={...(sheet[address]||{}),t:valid?"n":"s",v:valid?a/b-1:"",z:"0.00%"};delete cell.f;delete cell.F;delete cell.w;
-      if(valid)cell.f=actual+"/"+prior+"-1";sheet[address]=cell;
+      if(actual&&prior)cell.f='IFERROR('+actual+"/"+prior+'-1,"")';sheet[address]=cell;
     }
   };
 
@@ -3530,7 +3545,7 @@
     const top=data.findIndex(row=>row.some(v=>norm(v)===title));
     let bottom=data.length;if(top>=0)for(let r=top+1;r<data.length;r++)if(data[r].some(v=>/^DISTRIBUTOR CONTRIBUTION MARGIN 20\d{2}$/.test(norm(v)))){bottom=r;break;}
     let fy=-1,ytd=-1;if(top>=0)for(let r=top+1;r<Math.min(top+6,bottom);r++)for(let c=0;c<data[r].length;c++){if(norm(data[r][c])==="VS TAHUN")fy=c;if(/^YTD(?: |$)/.test(norm(data[r][c])))ytd=c;}
-    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(valid&&formula)report[a].f=formula;};
+    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(formula)report[a].f=valid?formula:'IFERROR('+formula+',"")';};
     for(const label of ["REVENUE","BIAYA"]){
       let actual=-1;if(top>=0){const group=data.findIndex((row,r)=>r>top&&r<bottom&&row.some(v=>norm(v)===label));if(group>=0)for(let r=group+1;r<Math.min(group+4,bottom);r++)if(data[r].some(v=>norm(v)==="AKTUAL")){actual=r;break;}}
       for(const [dest,col] of [[2,fy],[3,ytd]]){const ref=actual>=0&&col>=0?X.encode_cell({r:actual,c:col}):null,v=ref?source[ref]?.v:null;write(rows[label+" (000)"],dest,typeof v==="number"?v*1000:null,ref?"'MNJ'!"+ref+"*1000":null);}
@@ -3553,7 +3568,7 @@
     const top=data.findIndex(row=>row.some(v=>norm(v)===title));
     let bottom=data.length;if(top>=0)for(let r=top+1;r<data.length;r++)if(data[r].some(v=>/^DISTRIBUTOR CONTRIBUTION MARGIN 20\d{2}$/.test(norm(v)))){bottom=r;break;}
     let fy=-1,ytd=-1;if(top>=0)for(let r=top+1;r<Math.min(top+6,bottom);r++)for(let c=0;c<data[r].length;c++){if(norm(data[r][c])==="VS TAHUN")fy=c;if(/^YTD(?: |$)/.test(norm(data[r][c])))ytd=c;}
-    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(valid&&formula)report[a].f=formula;};
+    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(formula)report[a].f=valid?formula:'IFERROR('+formula+',"")';};
     for(const label of ["REVENUE","BIAYA"]){
       let actual=-1,box=-1;if(top>=0){const group=data.findIndex((row,r)=>r>top&&r<bottom&&row.some(v=>norm(v)===label));if(group>=0)box=data[group].findIndex(v=>norm(v)===label);if(group>=0)for(let r=group+1;r<Math.min(group+4,bottom);r++)if(data[r].some(v=>["T. ROLLING","TARGET ROLLING","T.ROLLING"].includes(norm(v)))){actual=r;break;}}
       for(const [dest,col] of [[4,box],[5,ytd]]){const ref=actual>=0&&col>=0?X.encode_cell({r:actual,c:col}):null,v=ref?source[ref]?.v:null;write(rows[label+" (000)"],dest,typeof v==="number"?v*1000:null,ref?"'MNJ'!"+ref+"*1000":null);}
@@ -3576,7 +3591,7 @@
     const top=data.findIndex(row=>row.some(v=>norm(v)===title));
     let bottom=data.length;if(top>=0)for(let r=top+1;r<data.length;r++)if(data[r].some(v=>/^DISTRIBUTOR CONTRIBUTION MARGIN 20\d{2}$/.test(norm(v)))){bottom=r;break;}
     let fy=-1,ytd=-1;if(top>=0)for(let r=top+1;r<Math.min(top+6,bottom);r++)for(let c=0;c<data[r].length;c++){if(norm(data[r][c])==="VS TAHUN")fy=c;if(/^YTD(?: |$)/.test(norm(data[r][c])))ytd=c;}
-    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(valid&&formula)report[a].f=formula;};
+    const write=(r,c,value,formula,percent=false)=>{if(r===undefined)return;const a=X.encode_cell({r,c}),valid=typeof value==="number"&&Number.isFinite(value);report[a]={...(report[a]||{}),t:valid?"n":"s",v:valid?value:"",z:percent?"0.0%":"#,##0"};delete report[a].f;delete report[a].w;if(formula)report[a].f=valid?formula:'IFERROR('+formula+',"")';};
     for(const label of ["REVENUE","BIAYA"]){
       let actual=-1;if(top>=0){const group=data.findIndex((row,r)=>r>top&&r<bottom&&row.some(v=>norm(v)===label));if(group>=0)for(let r=group+1;r<Math.min(group+4,bottom);r++)if(data[r].some(v=>norm(v)==="AKTUAL")){actual=r;break;}}
       for(const [dest,col] of [[6,ytd]]){const ref=actual>=0&&col>=0?X.encode_cell({r:actual,c:col}):null,v=ref?source[ref]?.v:null;write(rows[label+" (000)"],dest,typeof v==="number"?v*1000:null,ref?"'MNJ'!"+ref+"*1000":null);}
@@ -3598,7 +3613,7 @@
         const base=sheet[denominator+row]?.v,valid=norm(grid[r][1])!=="RASIO BIAYA"&&typeof actual==="number"&&Number.isFinite(actual)&&typeof base==="number"&&Number.isFinite(base)&&base!==0;
         const address=column+row,cell={...(sheet[address]||{}),t:valid?"n":"s",v:valid?actual/base-(growth?1:0):"",z:"0.0%"};
         delete cell.f;delete cell.F;delete cell.w;
-        if(valid)cell.f="G"+row+"/"+denominator+row+(growth?"-1":"");
+        if(norm(grid[r][1])!=="RASIO BIAYA")cell.f='IFERROR(G'+row+'/'+denominator+row+(growth?'-1':'')+',"")';
         sheet[address]=cell;
       }
     }
@@ -3725,7 +3740,7 @@
     const write=(row,column,value,formula,percent=false)=>{
       const address=column+(row+1),cell={...(report[address]||{}),t:numeric(value)?"n":"s",v:numeric(value)?value:"",z:percent?"0.00%":"#,##0"};
       delete cell.f;delete cell.F;delete cell.w;
-      if(numeric(value))cell.f=formula;
+      if(formula)cell.f=numeric(value)?formula:'IFERROR('+formula+',"")';
       report[address]=cell;
     };
     const sum=(sheet,refs)=>{
@@ -3805,6 +3820,7 @@
           cell.t="n";cell.v=numerator/denominator-(growth?1:0);
           cell.f="G"+r+"/"+source+r+(growth?"-1":"");
         }
+        if(!cell.f)cell.f='IFERROR(G'+r+'/'+source+r+(growth?'-1':'')+',"")';
         sheet[address]=cell;
       }
     }
@@ -3848,9 +3864,9 @@
         const refs=labels.filter((label)=>sourceRows.has(label)).map((label)=>utils.encode_cell({r:sourceRows.get(label),c:index}));
         const values=refs.map((ref)=>source[ref]?.v),cell=report[column+(r+1)] || (report[column+(r+1)]={});
         delete cell.f;delete cell.F;delete cell.w;cell.z="#,##0;[Red]-#,##0";
+        if(refs.length)cell.f=refs.map((ref)=>"'UNIT'!"+ref).join("+");
         if(!values.some(numeric)){cell.t="s";cell.v="";continue;}
         cell.t="n";cell.v=values.reduce((sum,v)=>sum+(numeric(v)?v:0),0);
-        cell.f=refs.map((ref)=>"'UNIT'!"+ref).join("+");
       }
     }
     // Division subtotals refer to the GB values displayed directly below them.
@@ -3865,8 +3881,9 @@
       for(const [column] of columns) {
         const refs=members.map((r)=>column+(r+1)),values=refs.map((ref)=>report[ref]?.v);
         const cell=report[column+(row+1)];delete cell.f;delete cell.F;delete cell.w;
+        if(refs.length)cell.f=refs.join("+");
         if(!values.some(numeric)){cell.t="s";cell.v="";continue;}
-        cell.t="n";cell.v=values.reduce((sum,v)=>sum+(numeric(v)?v:0),0);cell.f=refs.join("+");
+        cell.t="n";cell.v=values.reduce((sum,v)=>sum+(numeric(v)?v:0),0);
       }
     }
     const corporate=targetRows.get("CORPORATE");
@@ -3875,8 +3892,9 @@
       for(const [column] of columns) {
         const refs=corporateMembers.map((r)=>column+(r+1)),values=refs.map((ref)=>report[ref]?.v);
         const cell=report[column+(corporate+1)];delete cell.f;delete cell.F;delete cell.w;
+        if(refs.length)cell.f=refs.join("+");
         if(!values.some(numeric)){cell.t="s";cell.v="";continue;}
-        cell.t="n";cell.v=values.reduce((sum,v)=>sum+(numeric(v)?v:0),0);cell.f=refs.join("+");
+        cell.t="n";cell.v=values.reduce((sum,v)=>sum+(numeric(v)?v:0),0);
       }
     }
 
@@ -4111,9 +4129,8 @@
             typeof value === "number" && Number.isFinite(value) ? value / 1000 : undefined);
         });
         const values = [1, 2].map((offset) => report[column + (ethical + offset)]?.v);
-        const scale = targetYear === year ? 1000 : 1;
-        // Target 2025 summary uses the scaled detail values; other years retain their units.
-        const summaryMultiplier = targetYear === 2025 ? 1 : 1000 / scale;
+        // Detail values above have already been converted to the report unit.
+        const summaryMultiplier = 1;
         write(column, ethical, "SUM(" + column + (ethical + 1) + ":" + column + (ethical + 2) + ")" + (summaryMultiplier === 1 ? "" : "*" + summaryMultiplier),
           values.every((value) => typeof value === "number") ? (values[0] + values[1]) * summaryMultiplier : undefined);
       }
@@ -5355,6 +5372,7 @@
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
     const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
+    global.completeReportFormulaPatterns?.(workbook,workbook.reportPeriod);
     global.fillEmptyReportNumbers(workbook);
     global.fillSimulationReportFormulas(workbook);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});

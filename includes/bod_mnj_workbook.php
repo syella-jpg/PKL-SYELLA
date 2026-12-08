@@ -333,7 +333,7 @@ function mergeBodMnjAnnualTotals(Worksheet $sheet, Worksheet $annual, int $month
             $values=[];foreach(range(1,17) as $c)$values[$c]=$norm($source->getCell(Coordinate::stringFromColumnIndex($c).$r)->getValue());
             foreach($values as $v)if(preg_match('/^(?:SALES MNJ TH|BIAYA PROMOSI MNJ TH|BIAYA NON PRODUCT)/',$v)){$section=$v;$columns=[];$seen=[];break;}
             $totals=[];foreach($values as $c=>$v)if($c>=16&&in_array($v,['TOTAL','TOTAL REALISASI'],true))$totals[]=$c;
-            if($totals){$columns=$totals;for($c=$month+4;$c<=15;$c++)$columns[]=$c;continue;}
+            if($totals){$columns=$totals;for($c=4;$c<=15;$c++)$columns[]=$c;continue;}
             $label=$values[2];if(!$section||!$label||!$columns)continue;
             $n=$seen[$label]??0;$seen[$label]=$n+1;
             foreach($columns as $c)$out[$section.'|'.$label.'|'.$n.'|'.$c]=Coordinate::stringFromColumnIndex($c).$r;
@@ -344,8 +344,11 @@ function mergeBodMnjAnnualTotals(Worksheet $sheet, Worksheet $annual, int $month
     foreach($entries($sheet) as $key=>$address){
         if(!isset($annualCells[$key]))continue;
         $cell=$annual->getCell($annualCells[$key]);$value=$cell->isFormula()?$cell->getOldCalculatedValue():$cell->getValue();
-        if($value!==null&&$value!==''&&!is_numeric($value))continue;
-        $sheet->getCell($address)->setValue($value);
+        [$column]=Coordinate::coordinateFromString($address);$column=Coordinate::columnIndexFromString($column);
+        $existing=$sheet->getCell($address);$prior=$existing->isFormula()?$existing->getOldCalculatedValue():$existing->getValue();
+        if($column>=4&&$column<$month+4&&$prior!==null&&$prior!=='')continue;
+        if($value===null||$value===''||!is_numeric($value))continue;
+        $existing->setValue($value);
     }
 }
 
@@ -364,7 +367,7 @@ function buildBodMnjWorkbook(int $year, string $period, $conn = null): ?Spreadsh
     populateBodMnjYtd($source, ($year - 1) . substr($period, 4));
     if(substr($period,5)!=='12'){
         $annual=readBodMnjWorkbook($year-1,($year-1).'-12',$conn);
-        if($annual)mergeBodMnjAnnualTotals($source,getBodMnjSheet($annual),(int)substr($period,5));
+        if($annual){mergeBodMnjAnnualTotals($source,getBodMnjSheet($annual),(int)substr($period,5));populateBodMnjYtd($source,($year-1).substr($period,4));}
     }
     scaleBodNonProduct2025($source);
     $source->setTitle('BOD MNJ prior source');

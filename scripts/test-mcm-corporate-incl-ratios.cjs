@@ -10,5 +10,5 @@ for(const col of ['H','I','J'])assert.equal(sheet[col+'6'].z,'0.00%');
 for(const [key,value]of Object.entries(before))if(!['H6','I6','J6'].includes(key))assert.deepEqual(sheet[key],value);
 sheet.G6.v=0;ctx.window.fillMcmCorporateIncludingRatios(book);assert.equal(sheet.H6.v,0);assert.equal(sheet.I6.v,0);assert.equal(sheet.J6.v,-1);
 sheet.G6.v=100;sheet.F6.v=0;sheet.E6.v='';sheet.D6.v='';ctx.window.fillMcmCorporateIncludingRatios(book);
-for(const col of ['H','I','J']){assert.equal(sheet[col+'6'].v,'');assert.ok(!sheet[col+'6'].f);}
+for(const col of ['H','I','J']){assert.equal(sheet[col+'6'].v,'');assert.equal(sheet[col+'6'].f,`IFERROR(G6/${{H:'F',I:'E',J:'D'}[col]}6${col==='J'?'-1':''},"")`);}
 console.log('PASS Corporate Incl YTD/year percentages and prior/current Growth, zero/blank guards, only requested H/I/J cells changed');

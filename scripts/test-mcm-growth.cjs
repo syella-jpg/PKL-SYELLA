@@ -11,7 +11,7 @@ const before=JSON.parse(JSON.stringify(sheet));
 ctx.window.fillMcmGrowth({Sheets:{LAPORAN:sheet}});
 for(const [r,value]of [[6,.5],[7,-.5],[8,-1],[9,''],[10,''],[11,''],[12,-.5]]){
  assert.equal(sheet['J'+r].v,value);assert.equal(sheet['J'+r].z,'0.00%');
- if(value==='')assert.ok(!sheet['J'+r].f);else assert.equal(sheet['J'+r].f,`G${r}/D${r}-1`);
+ if(value==='')assert.equal(sheet['J'+r].f,`IFERROR(G${r}/D${r}-1,"")`);else assert.equal(sheet['J'+r].f,`G${r}/D${r}-1`);
 }
 for(const [key,value]of Object.entries(before))if(!/^J(6|7|8|9|10|11|12)$/.test(key))assert.deepEqual(sheet[key],value);
 console.log('PASS MCM Growth, YTD prior denominator, increase/decrease/zero, missing inputs, zero denominator, other cells unchanged');

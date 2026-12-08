@@ -1,4 +1,4 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require('/tmp/target-sheetjs.js');
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require(process.argv[2]||'../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 const ctx={window:{XLSX},URL,location:{protocol:'file:'},document:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dashboard/report-templates.js','utf8'),ctx);
 for(const [period,fullLabel]of [['2026-10','TOTAL'],['2027-02','FULL YEAR'],['2028-01','TOTAL FY'],['2028-12','JAN-DES']]){
  const year=Number(period.slice(0,4)),raw=[],sourceRows={};
@@ -34,7 +34,7 @@ for(const [period,fullLabel]of [['2026-10','TOTAL'],['2027-02','FULL YEAR'],['20
   }
   for(const [col,denom,growth]of [['H','F',false],['I','E',false],['J','D',true]]){
    const addr=col+(r+1),a=report['G'+(r+1)].v,b=report[denom+(r+1)].v,valid=typeof a==='number'&&typeof b==='number'&&b!==0;allowed.add(addr);
-   assert.equal(report[addr].v,valid?a/b-(growth?1:0):'');assert.equal(report[addr].f,valid?`G${r+1}/${denom}${r+1}${growth?'-1':''}`:undefined);assert.equal(report[addr].z,'0.00%');
+   assert.equal(report[addr].v,valid?a/b-(growth?1:0):'');assert.equal(report[addr].f,valid?`G${r+1}/${denom}${r+1}${growth?'-1':''}`:`IFERROR(G${r+1}/${denom}${r+1}${growth?'-1':''},"")`);assert.equal(report[addr].z,'0.00%');
   }
  }
  const gb=rows.get('GB 1')+1,from=sourceRows[`REVENUE TAHUN ${year-1} (SELL IN)|TOTAL GB 1`]+1;
@@ -50,6 +50,6 @@ for(const [period,fullLabel]of [['2026-10','TOTAL'],['2027-02','FULL YEAR'],['20
   const out=XLSX.read(XLSX.write(book,{type:'buffer',bookType}),{type:'buffer',cellFormula:true}).Sheets.LAPORAN;
   for(const col of ['C','D','E','F','G','H','I','J']){assert.equal(out[col+gb].v,report[col+gb].v);assert.equal(out[col+gb].f,report[col+gb].f);}
  }
- delete book.Sheets.UNIT;ctx.window.fillUnitSellInReportValues(book,period);assert.equal(report['C'+gb].v,'');assert.equal(report['F'+gb].v,'');assert.equal(report['H'+gb].f,undefined);assert.equal(report['E'+gb].v,'');
+ delete book.Sheets.UNIT;ctx.window.fillUnitSellInReportValues(book,period);assert.equal(report['C'+gb].v,'');assert.equal(report['F'+gb].v,'');assert.equal(report['H'+gb].f,`IFERROR(G${gb}/F${gb},"")`);assert.equal(report['E'+gb].v,'');
 }
 console.log('PASS UNIT SELL IN sources, SELL IN TOTAL FY and YTD targets, simple ratios/growth, division/Corporate totals, dynamic periods and moved source columns, zero/blank/negative, stale reset, other tables/styles preserved, XLSX/ODS.');

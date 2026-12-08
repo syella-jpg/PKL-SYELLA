@@ -1,4 +1,4 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require('/tmp/target-sheetjs.js');
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),XLSX=require(process.argv[2]||'../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 const ctx={window:{XLSX},URL,location:{protocol:'file:'},document:{}};vm.createContext(ctx);vm.runInContext(fs.readFileSync('dashboard/report-templates.js','utf8'),ctx);
 const title='REVENUE KONIMEX (UNIT) – SELL OUT';
 for(const period of ['2026-09','2027-01','2028-12']){
@@ -25,16 +25,18 @@ for(const period of ['2026-09','2027-01','2028-12']){
  for(const [r,c] of expected)for(const [col,key,denom,growth]of [['H','ytd','F',false],['I','fy','E',false],['J','prior','D',true]]){
   const addr=col+r,cell=report[addr],valid=typeof c.actual==='number'&&Number.isFinite(c.actual)&&typeof c[key]==='number'&&Number.isFinite(c[key])&&c[key]!==0;allowed.add(addr);
   assert.equal(cell.v,valid?c.actual/c[key]-(growth?1:0):'',addr);
-  assert.equal(cell.f,valid?`G${r}/${denom}${r}${growth?'-1':''}`:undefined,addr);
+  assert.equal(cell.f,valid?`G${r}/${denom}${r}${growth?'-1':''}`:`IFERROR(G${r}/${denom}${r}${growth?'-1':''},"")`,addr);
   assert.equal(cell.z,'0.00%');assert.equal(cell.w,undefined);assert.equal(cell.F,undefined);
  }
+ // Contribution K/L is intentionally refreshed by the shared report helper.
+ for(const r of expected.keys())for(const col of ['K','L'])allowed.add(col+r);
  for(const [addr,cell]of Object.entries(before))if(!allowed.has(addr))assert.equal(JSON.stringify(report[addr]),JSON.stringify(cell),'unrelated data/style changed: '+addr);
  assert.equal(JSON.stringify(source),sourceBefore);
  for(const format of ['xlsx','ods']){
   const loaded=XLSX.read(XLSX.write(book,{type:'buffer',bookType:format}),{type:'buffer',cellFormula:true});
   for(const [r,c]of expected){assert.equal(loaded.Sheets.LAPORAN['H'+r]?.f,report['H'+r].f);if(report['H'+r].t==='n')assert.equal(loaded.Sheets.LAPORAN['H'+r].v,report['H'+r].v);}
  }
- const r=[...expected.keys()][0];report['F'+r].v=0;ctx.window.fillUnitSellOutReportRatios(book);assert.equal(report['H'+r].v,'');assert.equal(report['H'+r].f,undefined);
+ const r=[...expected.keys()][0];report['F'+r].v=0;ctx.window.fillUnitSellOutReportRatios(book);assert.equal(report['H'+r].v,'');assert.equal(report['H'+r].f,`IFERROR(G${r}/F${r},"")`);
  report['F'+r].v=60;ctx.window.fillUnitSellOutReportRatios(book);assert.equal(report['H'+r].v,2);assert.equal(report['H'+r].f,`G${r}/F${r}`);
 }
 console.log('PASS UNIT SELL OUT achievement YTD/FY and Growth: simple formulas, division/GB/IB/Corporate, future periods, zero/blank/negative, refresh, other data/styles and XLSX/ODS.');

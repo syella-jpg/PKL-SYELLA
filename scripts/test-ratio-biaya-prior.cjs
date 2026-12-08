@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
-const XLSX=require(process.env.SHEETJS_PATH||'/tmp/target-sheetjs.js');
+const XLSX=require(process.env.SHEETJS_PATH||'../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 const context={window:{XLSX}};vm.createContext(context);
 vm.runInContext(fs.readFileSync('dashboard/ratio-biaya-report.js','utf8'),context);
 const text=fs.readFileSync('dashboard/report-templates.js','utf8');
@@ -89,3 +89,11 @@ context.window.fillRatioBiayaBudget(future,'2027-02');
 const futureBudget=label=>future.Sheets.LAPORAN['F'+(futureRows.findIndex(r=>r[1]===label)+1)];
 assert.equal(futureBudget('GB 1').v,9);assert.equal(futureBudget('BIAYA CM').v,4);
 console.log('PASS Anggaran from TARGET, CM non-product Target TOTAL, simple formulas, sums/zero, future year, all other columns/source unchanged');
+
+// Legacy TH. heading, a taller header, and FULL YEAR/YTD labels must still link 2025.
+const legacy=XLSX.utils.aoa_to_sheet([['','BIAYA PROMOSI MNJ TH. 2025'],[],[],[],['','','YTD OKT','','FULL YEAR'],['','GB 1',6,'',10],['','GB 4',7,'',11],['','EXPORT',8,'',12]]);
+const legacyBook={Sheets:{LAPORAN:XLSX.utils.aoa_to_sheet([['Existing']]),'BOD MNJ':legacy}};
+context.window.appendRatioBiayaReportTable(legacyBook,'2026-10');context.window.fillRatioBiayaPriorActual(legacyBook,'2026-10');
+const lr=XLSX.utils.sheet_to_json(legacyBook.Sheets.LAPORAN,{header:1}),lrow=lr.findIndex(row=>row[1]==='GB 1')+1;
+assert.equal(legacyBook.Sheets.LAPORAN['C'+lrow].f,"'BOD MNJ'!E6");assert.equal(legacyBook.Sheets.LAPORAN['D'+lrow].f,"'BOD MNJ'!C6");
+console.log('PASS 2026 prior promotion links to legacy 2025 heading and shifted FY/YTD columns.');

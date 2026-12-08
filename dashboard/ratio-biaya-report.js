@@ -6,13 +6,13 @@
   const grid=sheet=>utils.sheet_to_json(sheet,{header:1,defval:'',raw:true,range:{s:{r:0,c:0},e:utils.decode_range(sheet['!ref']||'A1').e}});
   const rows=grid(report),raw=grid(source),prior=Number(period.slice(0,4))-(current?0:1);
   const first=rows.findIndex(row=>norm(row[0])==='RATIO BIAYA (BIAYA VS SELLING IN)');
-  const start=raw.findIndex(row=>row.some(value=>norm(value)==='BIAYA PROMOSI MNJ TH '+prior));
+  const start=raw.findIndex(row=>row.some(value=>new RegExp('^BIAYA PROMOSI MNJ (?:TH\\.?|TAHUN) '+prior+'$').test(norm(value))));
   if(first<0||start<0)return;
   let full=-1,ytd=-1,target=-1;
-  for(let r=start+1;r<Math.min(start+4,raw.length);r++)raw[r].forEach((value,c)=>{
-   if(norm(value)==='TOTAL REALISASI')full=c;
+  for(let r=start+1;r<Math.min(start+7,raw.length);r++)raw[r].forEach((value,c)=>{
+   if(/^(?:TOTAL REALISASI|TOTAL|TOTAL FY|FULL YEAR)$/.test(norm(value)))full=c;
    if(norm(value)==='TARGET')target=c;
-   if(/^S\/D\s+/.test(norm(value)))ytd=c;
+   if(/^(?:S\/D|YTD)\s+/.test(norm(value)))ytd=c;
   });
   if(budget&&target<0)throw new Error('Kolom TARGET pada BIAYA PROMOSI MNJ TH '+prior+' tidak ditemukan.');
   if(!budget&&((!current&&full<0)||ytd<0))throw new Error('Kolom TOTAL REALISASI atau S/D bulan pada BIAYA PROMOSI MNJ TH '+prior+' tidak ditemukan.');
@@ -22,7 +22,7 @@
    const label=norm(raw[r][1]),gb=/^GB\s*([1-6])\b/.exec(label);
    if(gb)byCode.set('gb'+gb[1],r);
    else if(label==='ETHICAL')byCode.set('ethical',r);
-   else if(label==='EXPORT (IDR)')byCode.set('ib',r);
+   else if(/^(?:EXPORT|EKSPOR|IB)(?: \(IDR\))?$/.test(label))byCode.set('ib',r);
    else if(label==='GRAND TOTAL')byCode.set('total',r);
    else if(label==='BIAYA CM')byCode.set('cm',r);
   }
