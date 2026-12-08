@@ -111,7 +111,6 @@
   .template-help p { margin: 4px 0 0; font-size: 11px; color: var(--muted); line-height: 1.6; }
   #downloadTemplate { flex-shrink: 0; padding: 10px 12px; border: 1px solid #e31e24; border-radius: 9px; color: #c8141a; background: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
   #downloadTemplate:disabled { opacity: .55; cursor: wait; }
-  #bodUploadTypeHelp { font-size:12px;color:#64748b;line-height:1.6;margin:8px 0 16px; }
   @media (max-width: 520px) {
     .template-help { align-items: flex-start; flex-direction: column; }
     header { padding: 0 14px; }
@@ -181,18 +180,6 @@
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </div>
 
-    <div id="bodUploadTypeWrap" hidden>
-      <label class="label" for="bodUploadType">Jenis File BOD KX Sell In</label>
-      <div class="select-wrap">
-        <select id="bodUploadType" aria-describedby="bodUploadTypeHelp" disabled>
-          <option value="sales">Laporan Penjualan</option>
-          <option value="rod">ROD</option>
-        </select>
-        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </div>
-      <p id="bodUploadTypeHelp"></p>
-    </div>
-
     <label class="label" for="periode">Periode Laporan</label>
     <div class="select-wrap">
       <select id="periode" required aria-label="Periode laporan"></select>
@@ -259,7 +246,7 @@
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
-<script src="bod-upload-type.js?v=20261109"></script><script src="ib-rate-field.js?v=20261203"></script>
+<script src="ib-rate-field.js?v=20261203"></script>
 <script src="../dashboard/report-api-cache.js?v=parallel-reads-20261204"></script>
 <script src="../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js"></script>
 <script src="../dashboard/unit-sell-out-targets.js?v=ib-sell-in-follows-out-20261104"></script>
@@ -321,7 +308,6 @@
   }
   function updateIbRateField() {
     updateTemplateDownload();
-    window.updateBodUploadType?.();
     const isIb = selectedSection().trim().toUpperCase() === "IB";
     $("ibRateWrap").hidden = !isIb;
     $("ibRate").disabled = !isIb;
@@ -905,7 +891,6 @@
     bar.classList.toggle("on", on);
     if (!on) barFill.style.width = "0";
     updateTemplateDownload();
-    window.updateBodUploadType?.();
   }
 
   async function parseBiayaPreview(file) {
@@ -1039,7 +1024,7 @@
         return;
       }
       if (selectedSection() === "BOD KX Sell In") {
-        const saved = await uploadBodKxSellInFile(chosen, periodSelect.value, $("bodUploadType").value);
+        const saved = await uploadBodKxSellInFile(chosen, periodSelect.value, "");
         barFill.style.width = "100%";
         setMsg(saved.source === "monthly" ? "Laporan penjualan " + periodSelect.value + " berhasil disimpan ke database dan template. Klik Unduh Template Excel untuk melihat hasilnya." : saved.source === "rod" ? "ROD tahun " + saved.year + " berhasil disimpan. Harga Beli dan unit per produk terisi pada sheet ROD di template; Nilai ROD dihitung dari Unit × Harga Beli. Klik Unduh Template Excel untuk melihat hasilnya." : saved.kind === "combined" ? "BOD KX SELL IN tahun " + saved.year + " berhasil disimpan di database: penjualan bulanan serta target ROD dalam unit dan rupiah. Rincian produk tersedia kembali saat mengunduh template." : saved.kind === "target" ? "Target SELL IN tahun " + saved.year + " berhasil disimpan dari nilai ROD per GB untuk Januari–Desember." : "BOD KX SELL IN berhasil disimpan untuk " + periodSelect.value + ".", "ok");
         clearFile(); updateIbRateField();
@@ -1337,7 +1322,6 @@
       setBusy(false);
     }
   });
-  window.initBodUploadType({ section:sectionSelect, period:periodSelect, isBusy:()=>busy });
   window.initIbRateField({section:sectionSelect,period:periodSelect,selectedSection});
   if (hasUploadContext) {
     if (!Array.from(periodSelect.options).some(option => option.value === contextPeriod)) periodSelect.add(new Option(monthNames[Number(contextPeriod.slice(5))-1] + ' ' + contextPeriod.slice(0,4),contextPeriod));
