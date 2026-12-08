@@ -1718,6 +1718,7 @@
         return aPast !== bPast ? (aPast ? -1 : 1) : (aPast ? b - a : a - b);
       });
       let lastMessage = "";
+      let emptyResponses=0;
       for (const sourceMonth of monthsToCheck) {
         const sourcePeriod = targetYear + "-" + String(sourceMonth).padStart(2, "0");
         try {
@@ -1725,8 +1726,10 @@
           const result = await response.json();
           if (!response.ok || !result.success) { lastMessage = result.message || ("API mengembalikan HTTP " + response.status); continue; }
           if (Array.isArray(result.data) && result.data.length) return result.data;
+          if (Array.isArray(result.data)) emptyResponses++;
         } catch (error) { lastMessage = error.message || "API tidak dapat dihubungi"; }
       }
+      if(workbook.allowEmptyReport && emptyResponses===12 && !lastMessage)return [];
       return { error: lastMessage || "Tidak ada baris data pada periode tahun tersebut." };
     };
     const sourceRows = await loadUnitYear(year, month);
@@ -1753,7 +1756,7 @@
     const writeQtyTotals = (totals, firstRow, ytdMonth, annualTotals = totals) => {
       const unitRows = [["gb1", firstRow], ["gb2", firstRow + 1], ["gb3", firstRow + 2], ["gb4", firstRow + 3], ["gb5", firstRow + 4], ["gb6", firstRow + 5], ["ethical", firstRow + 6]];
       unitRows.forEach(([code, row]) => {
-        const values = totals.get(code);
+        const values = totals.get(code) || (workbook.allowEmptyReport ? Array(12).fill(0) : null);
         if (!values) return;
         const annual=annualTotals.get(code)||values;
         const total = annual.reduce((sum, value) => sum + value, 0);
@@ -3214,7 +3217,15 @@
       const ytd=matching.length===1?matching[0]:summaries.length===1?summaries[0]:null;
       if(!ytd)throw new Error('Ringkasan YTD '+sourceYear+' pada LAUNCH tidak ditemukan.');
       const annual=column===5?data.find(c=>c.text==='TARGET TOTAL TAHUN '+sourceYear):null;
-      if(column===5&&!annual)throw new Error('TARGET TOTAL TAHUN '+sourceYear+' pada LAUNCH tidak ditemukan.');
+      if(column===5&&!annual){
+        if(!workbook.allowEmptyReport)throw new Error('TARGET TOTAL TAHUN '+sourceYear+' pada LAUNCH tidak ditemukan.');
+        for(const {heading,children} of sections)for(const row of [heading,...children]){
+          const address=X.utils.encode_cell({r:row.r,c:column});
+          const cell={...(report[address]||{}),t:'n',v:0,z:'#,##0'};
+          delete cell.f;delete cell.F;delete cell.w;report[address]=cell;
+        }
+        return;
+      }
       const anchor=annual||ytd;
       const end=data.find(c=>c.r>ytd.r&&/^(?:YTD |TARGET TOTAL TAHUN )/.test(c.text))?.r??Infinity;
       for(const {heading,children,sourceLabel} of sections){
@@ -5235,10 +5246,119 @@
     if(workbook.Workbook?.Names)output.Workbook={...workbook.Workbook,Names:workbook.Workbook.Names.map(item=>({...item,Ref:rewrite(item.Ref,workbook.SheetNames[item.Sheet]||'LAPORAN')}))};
     return {workbook:output,deletions};
   };
+  global.fillEmptyReportNumbers=function(workbook){
+    if(!workbook.allowEmptyReport)return;
+    for(const name of workbook.SheetNames){
+      const sheet=workbook.Sheets[name];
+      for(const [address,cell] of Object.entries(sheet)){
+        if(address.startsWith('!')||!cell||cell.v!==null&&cell.v!==undefined&&cell.v!=='')continue;
+        const at=global.XLSX.utils.decode_cell(address);
+        const rowLabel=String(sheet[global.XLSX.utils.encode_cell({r:at.r,c:1})]?.v||'').trim();
+        const reportValue=name==='LAPORAN'&&at.c>=2&&at.r>=2&&rowLabel&&!/^(PARAMETER|UNIT BISNIS)$/i.test(rowLabel)&&cell.s?.border;
+        const format=cell.z||(reportValue?'0':null);
+        if(typeof format!=='string'||!/[0#]/.test(format)||/[ydhs]/i.test(format.replace(/"[^"]*"|\[[^\]]*\]/g,'')))continue;
+        const sections=format.split(';');
+        if(sections.length>=3&&!/[0#]/.test(sections[2]))sections[2]=format.includes('%')?'0%':'0';
+        sheet[address]={...cell,t:'n',v:0,z:sections.join(';')};delete sheet[address].w;
+        if(cell.f)sheet[address].f='IFERROR('+cell.f.replace(/,""\)$/u,',0)')+',0)';
+      }
+    }
+  };
+  global.fillSimulationMcmFormulas=function(workbook){
+    if(!workbook.allowEmptyReport)return;
+    global.fillEmptyReportNumbers(workbook);
+    const sheet=workbook.Sheets['REVENUE EDP MNJ'],X=global.XLSX.utils;if(!sheet)return;
+    const grid=X.sheet_to_json(sheet,{header:1,defval:'',raw:true}),sections=new Map();let section='';
+    grid.forEach((row,r)=>{
+      if(/^(?:REVENUE|BIAYA|MCM) TAHUN 20\d{2}$/.test(String(row[0])))section=String(row[0]);
+      else if(/^(?:TARGET BIAYA|TARGET SELL OUT) 20\d{2}$/.test(String(row[0])))section='';
+      const label=String(row[1]||'').trim().toUpperCase().replace(/ ETH$/, ' ETHICAL');
+      if(section&&/^(EXIST|NP|TOTAL) (GB [1-6]|ETHICAL)$/.test(label))sections.set(section+'|'+label,r);
+    });
+    for(const [key,r] of sections){
+      const match=/^MCM TAHUN (20\d{2})\|(.*)$/.exec(key);if(!match)continue;
+      const a=sections.get('REVENUE TAHUN '+match[1]+'|'+match[2]),b=sections.get('BIAYA TAHUN '+match[1]+'|'+match[2]);
+      if(a===undefined||b===undefined)continue;
+      for(let c=2;c<=15;c++){
+        const address=X.encode_cell({r,c}),ar=X.encode_cell({r:a,c}),br=X.encode_cell({r:b,c});
+        sheet[address]={...(sheet[address]||{}),t:'n',v:(Number(sheet[ar]?.v)||0)-(Number(sheet[br]?.v)||0),f:ar+'-'+br,z:'#,##0'};
+        delete sheet[address].w;
+      }
+    }
+  };
+  global.fillSimulationReportFormulas=function(workbook){
+    if(!workbook.allowEmptyReport)return;
+    const sheet=workbook.Sheets.LAPORAN,X=global.XLSX.utils;if(!sheet)return;
+    const grid=X.sheet_to_json(sheet,{header:1,defval:'',raw:true});let rules=null,start=-1;
+    grid.forEach((row,r)=>{
+      const title=String(row[0]||'').trim().toUpperCase();
+      if(/^(?:REVENUE KONIMEX|MCM KONIMEX|RATIO |SALES MNJ|ACHIEVEMENT & GROWTH|UPB )/.test(title)){
+        start=r;rules=/^MCM KONIMEX|^REVENUE KONIMEX \(UNIT\)/.test(title)?[['H','G','F',false],['I','G','E',false],['J','G','D',true]]:
+          /^REVENUE KONIMEX \(SELLING IN\)/.test(title)?[['J','I','G',false],['K','I','F',true]]:
+          /^REVENUE KONIMEX \(SELLING OUT\)/.test(title)?[['J','I','H',false],['K','I','G',false],['L','I','F',true]]:null;
+      }
+      if(!rules||r<start+3||!String(row[1]||'').trim())return;
+      for(const [column,numerator,denominator,growth] of rules){
+        const address=column+(r+1),cell=sheet[address];
+        if(!cell||cell.f)continue;
+        const a=numerator+(r+1),b=denominator+(r+1),av=sheet[a]?.v,bv=sheet[b]?.v;
+        sheet[address]={...cell,t:'n',v:typeof av==='number'&&typeof bv==='number'&&bv!==0?av/bv-(growth?1:0):0,f:'IFERROR('+a+'/'+b+(growth?'-1':'')+',0)',z:'0.00%'};
+        delete sheet[address].w;
+      }
+    });
+  };
+  global.fillSimulationNativeZeros=function(workbook,zip){
+    if(!workbook.allowEmptyReport)return;
+    const X=global.XLSX,entry=X.CFB.find(zip,'content.xml');if(!entry)return;
+    let xml=new TextDecoder().decode(entry.content);
+    const repeat=(item,key,count)=>{
+      const tag=item.match(/^<[^>]+>/)?.[0];if(!tag)return item;
+      let next=tag.replace(new RegExp(' table:'+key+'="[^"]*"'),'');
+      if(count>1)next=next.replace(/\/?>(?=$)/,end=>' table:'+key+'="'+count+'"'+end);
+      return next+item.slice(tag.length);
+    };
+    // Split repeated rows/cells only at positions represented in the workbook.
+    const split=(item,key,start,count,points,change)=>{
+      let out='',cursor=start;
+      for(const at of points.filter(at=>at>=start&&at<start+count).sort((a,b)=>a-b)){
+        if(at>cursor)out+=repeat(item,key,at-cursor);
+        out+=change(repeat(item,key,1),at);cursor=at+1;
+      }
+      if(cursor<start+count)out+=repeat(item,key,start+count-cursor);
+      return out;
+    };
+    xml=xml.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
+      const name=table.match(/^<[^>]*table:name="([^"]+)"/)?.[1],sheet=workbook.Sheets[name];if(!sheet)return table;
+      const rows=new Map();
+      for(const [address,cell] of Object.entries(sheet)){
+        if(address.startsWith('!')||cell?.v!==0)continue;
+        const {r,c}=X.utils.decode_cell(address);if(!rows.has(r))rows.set(r,new Set());rows.get(r).add(c);
+      }
+      let r=0;return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,row=>{
+        const n=Number(row.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);
+        const result=split(row,'number-rows-repeated',r,n,[...rows.keys()],(single,at)=>{
+          let c=0;return single.replace(/<table:(?:covered-table-cell|table-cell)\b[^>]*?(?:\/>|>[\s\S]*?<\/table:(?:covered-table-cell|table-cell)>)/g,cell=>{
+            const count=Number(cell.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);
+            const result=split(cell,'number-columns-repeated',c,count,[...rows.get(at)],single=>{
+              if(/^<table:covered-table-cell/.test(single)||/office:value="[^"]+"/.test(single))return single;
+              if(/<text:p\b[^>]*>[^<]+/.test(single)&&!single.includes('table:formula='))return single;
+              let tag=single.match(/^<[^>]+>/)[0].replace(/ office:(?:value-type|string-value|value)="[^"]*"/g,'');
+              tag=tag.replace(/\/?>(?=$)/,' office:value-type="float" office:value="0">');
+              return tag+'<text:p>0</text:p></table:table-cell>';
+            });c+=count;return result;
+          });
+        });r+=n;return result;
+      });
+    });
+    X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+  };
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
     const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
+    global.fillEmptyReportNumbers(workbook);
+    global.fillSimulationReportFormulas(workbook);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
+    global.fillSimulationNativeZeros(workbook,zip);
     global.addReportTableBorders(zip,workbook);
     return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})).buffer;
   };
