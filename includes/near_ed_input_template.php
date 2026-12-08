@@ -54,7 +54,7 @@ function buildNearEdInputTemplate(string $period,int $capacity=200): Spreadsheet
         $s->getColumnDimension('A')->setWidth(18);$s->getColumnDimension('B')->setWidth(38);$s->getColumnDimension('C')->setWidth(24);$s->getColumnDimension('D')->setWidth(12);foreach(range('E','S') as $c)$s->getColumnDimension($c)->setWidth($c==='H'?26:19);
         $s->getRowDimension(1)->setRowHeight(30);$s->getRowDimension(2)->setRowHeight(32);$s->getRowDimension(3)->setRowHeight(32);$s->getRowDimension(4)->setRowHeight(40);$s->getRowDimension(5)->setRowHeight(35);$s->getStyle('A1:S3')->getAlignment()->setWrapText(true);
         $s->freezePane('E6');$s->setAutoFilter('A5:S'.($total-1));// Calc rejects copying an entire row when any destination cell is protected.
-        // All NEAR ED worksheets remain editable, including copied formula rows.
+        // Input sheets permit copying formula rows; calculated output stays protected.
         $s->getProtection()->setSheet(false)->setInsertRows(false)->setDeleteRows(false)->setAutoFilter(false);
         $s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
     }
@@ -82,6 +82,6 @@ function buildNearEdInputTemplate(string $period,int $capacity=200): Spreadsheet
         }nearEdHeader($top,'A'.($r+1).':E'.($r+1));$top->getStyle('B'.$first.':E'.($first+9))->getAlignment()->setWrapText(true);nearEdBorders($top,'A'.$first.':E'.($first+9));for($body=$first;$body<$first+10;$body++){$top->getRowDimension($body)->setRowHeight(32);if(($body-$first)%2===0)$top->getStyle('A'.$body.':E'.$body)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFF4F7F9');}$r+=15;
     }
     $top->getColumnDimension('A')->setWidth(8);foreach(range('B','E') as $c)$top->getColumnDimension($c)->setWidth(34);foreach(range('F','M') as $c)$top->getColumnDimension($c)->setVisible(false);$top->freezePane('B6');
-    foreach([$summary,$top] as $s){$s->getDefaultRowDimension()->setRowHeight(24);$s->getRowDimension(1)->setRowHeight(32);$s->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF253746');$s->getProtection()->setSheet(false);$s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);}
+    foreach([$summary,$top] as $s){$s->getDefaultRowDimension()->setRowHeight(24);$s->getRowDimension(1)->setRowHeight(32);$s->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF253746');$s->getProtection()->setPassword(rawTemplatePassword())->setSheet(true);$s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);}
     $meta=new Worksheet($b,'_TEMPLATE');$b->addSheet($meta);$meta->fromArray([['KONIMEX_NEAR_ED_V1'],['NEAR ED'],[(int)$parts[1]],[$period]]);$meta->setSheetState(Worksheet::SHEETSTATE_VERYHIDDEN);$b->setActiveSheetIndex(0);return $b;
 }

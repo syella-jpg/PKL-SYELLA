@@ -6,8 +6,9 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
     if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $period)) throw new InvalidArgumentException('Periode template tidak valid.');
     if ($section === 'NEAR ED') {
         foreach ($book->getAllSheets() as $sheet) {
-            $sheet->getProtection()->setSheet(false)->setPassword('');
-            $sheet->getStyle($sheet->calculateWorksheetDimension())->getProtection()->setLocked('unprotected');
+            $locked=in_array(strtoupper($sheet->getTitle()),['NEAR ED','TOP 10 NEAR ED','PETUNJUK'],true);
+            $sheet->getProtection()->setSheet($locked)->setPassword($locked?rawTemplatePassword():'');
+            $sheet->getStyle($sheet->calculateWorksheetDimension())->getProtection()->setLocked($locked?'protected':'unprotected');
         }
         return;
     }
@@ -141,8 +142,7 @@ function addRawTemplateInstructions(\PhpOffice\PhpSpreadsheet\Spreadsheet $book)
     $sheet->getStyle('A1:A5')->getFont()->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('FFC00000'))->setSize(12);
     $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16);
     $sheet->getStyle('A1:A5')->getAlignment()->setWrapText(true)->setVertical('center');
-    $nearEd=$book->getSheetByName('NEAR ED')&&$book->getSheetByName('TOP 10 NEAR ED');
-    $sheet->getProtection()->setPassword($nearEd?'':rawTemplatePassword())->setSheet(!$nearEd);
+    $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(true);
     $book->setActiveSheetIndex(0);
 }
 function addRawNativeInstructions(DOMDocument $doc,DOMElement $auto): void {
