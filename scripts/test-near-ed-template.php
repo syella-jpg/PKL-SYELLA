@@ -12,11 +12,13 @@ foreach(nearEdGroups() as $g=>$group){
  // An unnamed row must not outrank actual products.
  $s->setCellValue('K19',999999);if($group==='GB 1')$s->setCellValue('B19',null);
  foreach(nearEdBuckets() as $bucket=>$unused){$ordered=$products;usort($ordered,static fn($a,$c)=>($c['values'][$bucket]<=>$a['values'][$bucket])?:($a['row']<=>$c['row']));$expected[$group][$bucket]=array_column(array_slice($ordered,0,10),'name');}
- nearCheck($s->getProtection()->getSheet(),'Input derived columns protected');nearCheck($s->getStyle('K6')->getProtection()->getLocked()==='unprotected','Bucket inputs editable');
+ nearCheck(!$s->getProtection()->getSheet(),'Input sheet allows copying complete rows with formulas');nearCheck($s->getStyle('K6')->getProtection()->getLocked()==='unprotected','Bucket inputs editable');
 }
 nearCheck($b->getSheetByName('NEAR ED')!==null&&$b->getSheetByName('TOP 10 NEAR ED')!==null,'Quarter-free names');
 nearCheck($b->getSheetByName('NEAR ED TW 4')===null,'Old quarter sheet absent');
 addRawTemplateInstructions($b);protectRawTemplate($b,'2026-11','NEAR ED');
-$p='/tmp/dummy-near-ed-regression.xlsx';$w=new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($b);$w->setPreCalculateFormulas(false)->setForceFullCalc(true);$w->save($p);file_put_contents('/tmp/dummy-near-ed-expected.json',json_encode($expected));$b->disconnectWorksheets();
+foreach(nearEdGroups() as $group)nearCheck(!$b->getSheetByName($group)->getProtection()->getSheet(),'Download protection must permit copying product rows');
+foreach($b->getAllSheets() as $sheet)nearCheck(!$sheet->getProtection()->getSheet(),'Every NEAR ED sheet is editable');
+$p='/tmp/dummy-near-ed-regression.xlsx';$w=new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($b);$w->setPreCalculateFormulas(false)->setForceFullCalc(true);$w->save($p);$loaded=\PhpOffice\PhpSpreadsheet\IOFactory::load($p);foreach($loaded->getAllSheets() as $sheet)nearCheck(!$sheet->getProtection()->getSheet(),'Exported worksheet is unlocked');foreach(nearEdGroups() as $group){nearCheck(!$loaded->getSheetByName($group)->getProtection()->getSheet(),'XLSX keeps product rows copyable');nearCheck($loaded->getSheetByName($group)->getCell('G6')->isFormula(),'Per-row formula retained');}$loaded->disconnectWorksheets();file_put_contents('/tmp/dummy-near-ed-expected.json',json_encode($expected));$b->disconnectWorksheets();
 $blank=buildReportInputTemplate('NEAR ED','2027-01');foreach(nearEdGroups() as $group){$s=$blank->getSheetByName($group);nearCheck($s->getCell('B6')->getValue()===null&&$s->getCell('K6')->getValue()===null,'Fresh template has no copied records');}$blank->disconnectWorksheets();
-echo "PASS NEAR ED template structure, seven groups, quarter-free names, editable inputs, protected formulas and empty initial data. Dummy formula fixture written to /tmp for Calc verification.\n";
+echo "PASS NEAR ED template structure, seven groups, quarter-free names, editable inputs, copyable product rows, unlocked summary/TOP 10 and empty initial data. Dummy formula fixture written to /tmp for Calc verification.\n";

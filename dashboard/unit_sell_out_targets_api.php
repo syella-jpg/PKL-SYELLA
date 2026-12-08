@@ -25,13 +25,17 @@ try{
   if(isUnitSellOutInputTemplate($book)){$inputData=parseUnitSellOutInputTemplate($book,$year);$records=$inputData['records'];}
   else $records=parseUnitSellOutTargets($book,$year);
  }
+ // IB UNIT belongs to GM IB. Even older target files must not overwrite it.
+ if($method==='POST'){
+  $records=array_values(array_filter($records,static fn($row)=>$row['product']!=='ib'));
+  if($inputData!==null){unset($inputData['inputs']['ib'],$inputData['ib_shared']);}
+ }
  $conn=openReportConnection();ensureUnitSellOutTargets($conn);
  if($method==='POST'){
   if(reportIsPharma()){foreach($records as $r)if(!in_array(reportGb($r['product']),reportInputGbs(),true)&&$r['units']!==null)throw new InvalidArgumentException('Target pharma hanya GB 1 dan GB 4.');$records=reportPharmaRows($records,'product');if(isset($inputData['inputs']))$inputData['inputs']=array_intersect_key($inputData['inputs'],array_flip(reportGbGroups()));}
   $products=array_values(array_unique(array_column($records,'product')));
   ensureUnitSellOutInputStore($conn);
   $conn->begin_transaction();
-  if($inputData['ib_shared']??false){$parts=mergeIbUnitParts($inputData['inputs']['ib'],loadIbUnitHistory($conn,$year,true)??[]);$inputData['inputs']['ib']=$parts;$records=array_merge(array_values(array_filter($records,fn($row)=>$row['product']!=='ib')),ibUnitMonthlyRecords($year,$parts));}
   $sourceData=reportIsPharma()?(['records'=>$records]+($inputData!==null?['inputs'=>$inputData['inputs']]:[])):applyEthicalSourceTargets($conn,$year,['records'=>$records]+($inputData!==null?['inputs'=>$inputData['inputs']]:[]));$records=$sourceData['records'];if($inputData!==null)$inputData['inputs']=$sourceData['inputs'];
   $q=$conn->prepare('DELETE FROM `target unit sell out` WHERE report_year=? AND product=?');
   foreach($products as $product){$q->bind_param('is',$year,$product);$q->execute();}$q->close();

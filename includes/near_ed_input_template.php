@@ -28,7 +28,7 @@ function buildNearEdInputTemplate(string $period,int $capacity=200): Spreadsheet
         $s=new Worksheet($b,$group);$b->addSheet($s);$s->setShowGridlines(false);
         $s->setCellValue('A1','RAW DATA NEAR ED — '.$group.' — '.$period)->mergeCells('A1:S1');
         $s->setCellValue('A2','Isi sel biru muda untuk kelompok ini. Unit dan Rupiah setiap rentang stok diisi sesuai data sumber; Rupiah penuh.')->mergeCells('A2:S2');
-        $s->setCellValue('A3','Tambah/hapus baris produk sebelum TOTAL. Pertahankan judul kolom dan baris TOTAL. TOP 10 diurutkan otomatis per rentang berdasarkan Rupiah terbesar.')->mergeCells('A3:S3');
+        $s->setCellValue('A3','Untuk menambah produk, sisipkan baris sebelum TOTAL lalu salin baris produk lengkap beserta rumusnya. Jangan ubah judul kolom atau rumus. TOP 10 mengikuti Rupiah terbesar.')->mergeCells('A3:S3');
         foreach(['A'=>'Kode Produk','B'=>'Nama Produk','C'=>'Kode Produk mnrt Principal','D'=>'GB','E'=>'Rata-rata Sales (unit)','F'=>'Total Stok di KX & MNJ (unit)','G'=>'Perkiraan Lama Stok Habis (bulan)','H'=>'Ketr','I'=>'Total Stok (Rupiah)'] as $c=>$text){$s->setCellValue($c.'4',$text)->mergeCells($c.'4:'.$c.'5');}
         foreach(nearEdBuckets() as [$label,$units,$rupiah]){$end=$units==='J'?'L':($units==='M'?'O':$rupiah);$s->setCellValue($units.'4',$label)->mergeCells($units.'4:'.$end.'4');$s->setCellValue($units.'5','Unit');$s->setCellValue($rupiah.'5','Rupiah');}
         $s->setCellValue('L5','% Stok <= 4 bln vs Total Stok');$s->setCellValue('O5','% Stok 5-6 bln vs Total Stok');
@@ -53,7 +53,9 @@ function buildNearEdInputTemplate(string $period,int $capacity=200): Spreadsheet
         $s->getStyle('G6:G'.$total)->getNumberFormat()->setFormatCode('0');
         $s->getColumnDimension('A')->setWidth(18);$s->getColumnDimension('B')->setWidth(38);$s->getColumnDimension('C')->setWidth(24);$s->getColumnDimension('D')->setWidth(12);foreach(range('E','S') as $c)$s->getColumnDimension($c)->setWidth($c==='H'?26:19);
         $s->getRowDimension(1)->setRowHeight(30);$s->getRowDimension(2)->setRowHeight(32);$s->getRowDimension(3)->setRowHeight(32);$s->getRowDimension(4)->setRowHeight(40);$s->getRowDimension(5)->setRowHeight(35);$s->getStyle('A1:S3')->getAlignment()->setWrapText(true);
-        $s->freezePane('E6');$s->setAutoFilter('A5:S'.($total-1));$s->getProtection()->setPassword(rawTemplatePassword())->setSheet(true)->setInsertRows(false)->setDeleteRows(false)->setAutoFilter(false);
+        $s->freezePane('E6');$s->setAutoFilter('A5:S'.($total-1));// Calc rejects copying an entire row when any destination cell is protected.
+        // All NEAR ED worksheets remain editable, including copied formula rows.
+        $s->getProtection()->setSheet(false)->setInsertRows(false)->setDeleteRows(false)->setAutoFilter(false);
         $s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
     }
     $summary=new Worksheet($b,'NEAR ED');$b->addSheet($summary,0);$summary->setShowGridlines(false);
@@ -80,6 +82,6 @@ function buildNearEdInputTemplate(string $period,int $capacity=200): Spreadsheet
         }nearEdHeader($top,'A'.($r+1).':E'.($r+1));$top->getStyle('B'.$first.':E'.($first+9))->getAlignment()->setWrapText(true);nearEdBorders($top,'A'.$first.':E'.($first+9));for($body=$first;$body<$first+10;$body++){$top->getRowDimension($body)->setRowHeight(32);if(($body-$first)%2===0)$top->getStyle('A'.$body.':E'.$body)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFF4F7F9');}$r+=15;
     }
     $top->getColumnDimension('A')->setWidth(8);foreach(range('B','E') as $c)$top->getColumnDimension($c)->setWidth(34);foreach(range('F','M') as $c)$top->getColumnDimension($c)->setVisible(false);$top->freezePane('B6');
-    foreach([$summary,$top] as $s){$s->getDefaultRowDimension()->setRowHeight(24);$s->getRowDimension(1)->setRowHeight(32);$s->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF253746');$s->getProtection()->setPassword(rawTemplatePassword())->setSheet(true);$s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);}
+    foreach([$summary,$top] as $s){$s->getDefaultRowDimension()->setRowHeight(24);$s->getRowDimension(1)->setRowHeight(32);$s->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setARGB('FF253746');$s->getProtection()->setSheet(false);$s->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);}
     $meta=new Worksheet($b,'_TEMPLATE');$b->addSheet($meta);$meta->fromArray([['KONIMEX_NEAR_ED_V1'],['NEAR ED'],[(int)$parts[1]],[$period]]);$meta->setSheetState(Worksheet::SHEETSTATE_VERYHIDDEN);$b->setActiveSheetIndex(0);return $b;
 }

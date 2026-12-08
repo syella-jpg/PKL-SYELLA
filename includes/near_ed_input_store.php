@@ -116,3 +116,33 @@ function styleNearEdReport(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $p
     foreach(['D','F'] as $column)$summary->getStyle($column.'5:'.$column.'47')->getNumberFormat()->setFormatCode('0.00%');
     $summary->getPageSetup()->setPrintArea('A1:F47');$top->getPageSetup()->setPrintArea('A1:E105');
 }
+
+/** Rebuild an editable download from the exact period's saved input cells.
+ * Never write to the source store. Derived formulas are regenerated, including
+ * product rows that were inserted without formulas in Calc.
+ */
+function buildNearEdTemplateWithHistory(string $period, ?string $bytes): \PhpOffice\PhpSpreadsheet\Spreadsheet {
+    nearEdPeriod($period);
+    if ($bytes === null) return buildNearEdInputTemplate($period);
+    readNearEdInput($bytes); // Validate stored workbook before projecting its input.
+    $path=tempnam(sys_get_temp_dir(),'near-ed-history-');
+    try {
+        file_put_contents($path,$bytes);$source=IOFactory::load($path);
+        $inputs=[];$capacity=200;
+        $columns=['A','B','C','E','F','I','J','K','M','N','P','Q','R','S'];
+        foreach(nearEdGroups() as $group){
+            $sheet=$source->getSheetByName($group);$header=null;
+            foreach($sheet->getRowIterator() as $row){$r=$row->getRowIndex();if(strtoupper(trim((string)$sheet->getCell('B'.$r)->getValue()))==='NAMA PRODUK'){$header=$r;break;}}
+            $first=$header+1;
+            foreach($sheet->getMergeCells() as $merge){[$start,$end]=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::rangeBoundaries($merge);if($start[0]===2&&$start[1]===$header)$first=max($first,$end[1]+1);}
+            for($r=$first;$r<=$sheet->getHighestDataRow();$r++){
+                if(strtoupper(trim((string)$sheet->getCell('A'.$r)->getValue()))==='TOTAL'){ $capacity=max($capacity,$r-$first);break; }
+                $destination=6+$r-$first;
+                foreach($columns as $column){$cell=$sheet->getCell($column.$r);$value=$cell->getValue();if($value!==null&&$value!==''){$inputs[$group][$column.$destination]=[$value,$cell->getDataType()];$capacity=max($capacity,$destination-5);}}
+            }
+        }
+        $book=buildNearEdInputTemplate($period,$capacity);
+        foreach($inputs as $group=>$cells)foreach($cells as $address=>[$value,$type])$book->getSheetByName($group)->getCell($address)->setValueExplicit($value,$type);
+        return $book;
+    } finally {if(isset($source))$source->disconnectWorksheets();@unlink($path);}
+}

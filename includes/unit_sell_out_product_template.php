@@ -96,7 +96,7 @@ function unitSellOutProductCapacity(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,
     return (int)$value;
 }
 function parseUnitSellOutProductTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,int $year,bool $extraInput=false,?int $normalizedCapacity=null): array {
-    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_SELL_OUT_V5','KONIMEX_UNIT_SELL_OUT_V6'],true))return parseUnitSellOutCategoryTemplate($book,$year);
+    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_SELL_OUT_V5','KONIMEX_UNIT_SELL_OUT_V6','KONIMEX_UNIT_SELL_OUT_V7'],true))return parseUnitSellOutCategoryTemplate($book,$year);
     if((int)$book->getSheetByName('_TEMPLATE')?->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template berbeda dari periode upload.');
     $inputs=[];$monthly=[];$seen=[];$hasNumber=false;
     $splitGb=$book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_SELL_OUT_V4';
@@ -178,7 +178,7 @@ function parseUnitSellOutProductTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $
 }
 
 function fillUnitSellOutProductHistory(\PhpOffice\PhpSpreadsheet\Spreadsheet $book,string $period,array $history): void {
-    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_SELL_OUT_V5','KONIMEX_UNIT_SELL_OUT_V6'],true)){fillUnitSellOutCategoryHistory($book,$period,$history);return;}
+    if(in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_SELL_OUT_V5','KONIMEX_UNIT_SELL_OUT_V6','KONIMEX_UNIT_SELL_OUT_V7'],true)){fillUnitSellOutCategoryHistory($book,$period,$history);return;}
     if(substr($period,5,2)==='01')return;$year=(int)substr($period,0,4);$next=array_fill_keys(['GB 1-6','GB 1','GB 2','GB 3','GB 4','GB 5','GB 6','ETHICAL'],6);$splitGb=$book->getSheetByName('_TEMPLATE')->getCell('A1')->getValue()==='KONIMEX_UNIT_SELL_OUT_V4';
     foreach($history as $record){
         if((int)$record['report_year']!==$year)continue;$product=$record['product'];$parts=json_decode($record['payload'],true,512,JSON_THROW_ON_ERROR);
