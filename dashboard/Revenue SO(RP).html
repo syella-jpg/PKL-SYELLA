@@ -329,8 +329,8 @@
     b.onclick = () => { st.tab = t; render(); };
     $("tabs").appendChild(b);
   });
-  for (let year = Math.max(currentYear, 2027); year >= 2025; year--) BULAN.forEach((m, i) => {
-    if (year !== 2027 && year === currentYear && i + 1 > currentMonth) return;
+  for (let year = currentYear; year >= 2025; year--) BULAN.forEach((m, i) => {
+    if (year === currentYear && i + 1 > currentMonth) return;
     const o = document.createElement("option"); o.value = year + "-" + String(i + 1).padStart(2, "0"); o.textContent = m + " " + year;
     $("period").appendChild(o);
   });
@@ -535,10 +535,6 @@
   async function renderChart() {
     const chartToken = ++reportChartToken;
     const period = st.period, tab = window.PortalAccess.gbLabel?.() || st.tab;
-    if (period.startsWith('2027-')) {
-      $("chart").innerHTML='<div class="empty">Mode uji unduhan 2027. Pilih periode lalu klik Unduh Data.</div>';
-      return;
-    }
     $("chart").innerHTML = '<div class="empty">Memuat chart dari sheet LAPORAN…</div>';
     try {
       const book = await getChartWorkbook(period);
@@ -897,7 +893,7 @@
     const previousYear = await previousYearPending;
     const hasPreviousYear = previousYear.totals.size > 0;
     const hasCurrentTarget = currentTargetData && Array.isArray(currentTargetData.rows) && currentTargetData.rows.length;
-    if ((options.chartOnly || reportYear !== 2027) && !hasAchievement && !hasTarget && !hasCurrentTarget && !hasPreviousYear) {
+    if (!hasAchievement && !hasTarget && !hasCurrentTarget && !hasPreviousYear) {
       toast("Achievement periode " + selectedPeriod + " tidak tersedia. " + achievementError + " REV " + (reportYear - 1) + ": " + previousYearError); return;
     }
     if (!window.XLSX) { toast("Komponen pembuat file ODS gagal dimuat."); return; }
@@ -1097,7 +1093,6 @@
     ]);
     const workbook = XLSX.utils.book_new();
     workbook.reportPeriod = selectedPeriod;
-    workbook.allowEmptyReport = !options.chartOnly && reportYear === 2027;
     const worksheet = XLSX.utils.aoa_to_sheet(data);
     worksheet["!merges"] = [
       { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
@@ -1362,7 +1357,7 @@
       const workbook = await buildReportWorkbook(period);
       if (!workbook) return;
       if (!workbook.allowEmptyReport) chartBooks.set(period, Promise.resolve(workbook));
-      const filename = ((workbook.allowEmptyReport ? "UJI - " : "") + st.report + " - " + period + ".ods").replace(/[\\/:*?"<>|]/g, "");
+      const filename = (st.report + " - " + period + ".ods").replace(/[\\/:*?"<>|]/g, "");
       window.saveMtmOds(workbook, filename);
     } catch (error) { toast(error.message || "Unduh laporan gagal."); }
     finally { button.disabled=false; }
