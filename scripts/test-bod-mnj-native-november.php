@@ -3,7 +3,7 @@ require __DIR__.'/test-raw-native-period.php';require __DIR__.'/../includes/bod_
 $months=['JAN','FEB','MAR','APR','MEI','JUN','JUL','AGS','SEP','OKT','NOV','DES'];
 $rows=[['','SALES MNJ TH 2026'],array_merge(['','RP.000- PPN','S/D OKTOBER'],$months),array_merge(['','GB 1','=SUM(D3:M3)'],array_fill(0,12,1234.56)),array_merge(['','BIAYA NON PRODUCT'],array_fill(0,13,null)),array_merge(['','TARGET','=SUM(D5:M5)'],array_fill(0,12,100)),array_merge(['','AKTUAL','=SUM(D6:M6)'],array_fill(0,12,50)),array_merge(['','%','=C6/C5'],array_fill(0,12,'=D6/D5'))];
 $bytes=dummyOds(['BOD MNJ'=>$rows]);$out=buildBodMnjInputTemplateOds('2026-11',$bytes);$doc=rawPeriodDocument($out);$cells=upbBjCells(upbBjTables($doc)['BOD MNJ']);
-verifyNative(str_contains($cells[3][3]->getAttributeNS(UPB_T,'formula'),'[.D3:.N3]'),'November includes Jan-Nov, not October or December');
+verifyNative(str_contains($cells[3][3]->getAttributeNS(UPB_T,'formula'),'[.N3]'),'November summary reads November cumulative input');
 verifyNative(str_contains($cells[7][3]->getAttributeNS(UPB_T,'formula'),'[.C6]/[.C5]'),'Percent is actual/target, not sum of percentages');
 verifyNative($cells[3][4]->textContent==='1,235','Amounts grouped with no decimals');
 verifyNative($cells[7][3]->getAttributeNS(UPB_O,'value-type')==='percentage','Percentage preserved');

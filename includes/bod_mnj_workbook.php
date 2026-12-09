@@ -156,7 +156,10 @@ function saveBodMnjRecord($conn, string $period, string $base64): void
     $query=$conn->prepare('INSERT INTO bod_mnj (periode,tahun_data,jenis,'.$columns.') VALUES ('.implode(',',array_fill(0,15,'?')).') ON DUPLICATE KEY UPDATE '.$updates);
     try {
         foreach ($nonProduct as $row) {
-            $args=[$period.'-01',$row['year'],$row['type'],...$row['values']];
+            // Relational reporting stores monthly differences; native uploaded bytes stay YTD.
+            $cumulative=$row['values'];$monthly=[];
+            foreach($cumulative as $m=>$value){$previous=$m===0?0:$cumulative[$m-1];$monthly[]=$value===null||$previous===null?null:$value-$previous;}
+            $args=[$period.'-01',$row['year'],$row['type'],...$monthly];
             $query->bind_param('sis'.str_repeat('d',12),...$args);
             if (!$query->execute()) throw new RuntimeException('Rincian BOD MNJ gagal disimpan.');
         }
@@ -170,7 +173,7 @@ function readBodMnjWorkbook(int $year, string $period, $conn = null): ?Spreadshe
     validateBodMnjPeriod($period);
     if ((int)substr($period, 0, 4) !== $year) throw new InvalidArgumentException('Tahun dan periode BOD MNJ tidak sesuai.');
     $record = $conn ? findBodMnjRecord($conn, $period) : null;
-    if ($record) return decodeBodMnjWorkbook($record['base64'], $year);
+    if ($record){$book=decodeBodMnjWorkbook($record['base64'],$year);convertBodMnjCumulativeToMonthly(getBodMnjSheet($book));return $book;}
     $file = __DIR__ . '/../dashboard/assets/bod-mnj-' . $year . '.ods';
     if (!is_file($file)) return null;
     $book = IOFactory::load($file);
@@ -202,6 +205,27 @@ function getBodMnjLastDataRow(Worksheet $sheet): int
         }
     }
     return $last;
+}
+
+/** Uploaded monthly inputs are YTD; report cells expose their monthly differences. */
+function convertBodMnjCumulativeToMonthly(Worksheet $sheet): void {
+ $active=false;$rows=[];$last=$sheet->getHighestDataRow();
+ for($r=1;$r<=$last;$r++){
+  if(strtoupper(trim((string)$sheet->getCell('D'.$r)->getValue()))==='JAN'&&in_array(strtoupper(trim((string)$sheet->getCell('O'.$r)->getValue())),['DES','DEC'],true)){$active=true;continue;}
+  $label=strtoupper(trim((string)$sheet->getCell('B'.$r)->getValue()));
+  if(!$active)continue;
+  if(!preg_match('/^(GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET$|AKTUAL$|ACTUAL$|%$)/',$label)){$active=false;continue;}
+  if($label==='%'){
+   for($c=4;$c<=15;$c++){$col=Coordinate::stringFromColumnIndex($c);$a=$sheet->getCell($col.($r-1))->getCalculatedValue();$t=$sheet->getCell($col.($r-2))->getCalculatedValue();$sheet->getCell($col.$r)->setValue('=IFERROR('.$col.($r-1).'/'.$col.($r-2).',"")')->setCalculatedValue(is_numeric($a)&&is_numeric($t)&&$t!=0?$a/$t:0);}
+   continue;
+  }
+  $values=[];for($c=4;$c<=15;$c++){$cell=$sheet->getCell([ $c,$r ]);$v=$cell->isFormula()?$cell->getOldCalculatedValue():$cell->getValue();$values[$c]=is_numeric($v)?(float)$v:null;}
+  for($c=4;$c<=15;$c++){
+   if($values[$c]===null||($c>4&&$values[$c-1]===null)){$sheet->getCell([$c,$r])->setValue(null);continue;}
+   $prev=$c===4?0:$values[$c-1];$formula='=('.json_encode($values[$c]).')-('.json_encode($prev).')';
+   $sheet->getCell([$c,$r])->setValue($formula)->setCalculatedValue($values[$c]-$prev);
+  }
+ }
 }
 
 /** Recompute YTD from January through the report month for an annual source sheet. */

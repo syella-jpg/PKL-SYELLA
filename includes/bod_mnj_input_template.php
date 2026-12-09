@@ -2,6 +2,19 @@
 require_once __DIR__.'/upb_bj_template_history.php';
 require_once __DIR__.'/ods_upload_xml.php';
 require_once __DIR__.'/../vendor/autoload.php';
+/** Expand populated repeated ODS cells in the bounded BOD input area (A:Q). */
+function bodMnjInputCells(DOMElement $table): array {
+ $rows=upbBjCells($table);
+ foreach($rows as &$cells){
+  $expanded=$cells;
+  foreach($cells as $c=>$cell){
+   $repeat=max(1,(int)$cell->getAttributeNS(UPB_T,'number-columns-repeated'));
+   for($offset=1;$offset<$repeat&&$c+$offset<=17;$offset++)$expanded[$c+$offset]=$cell;
+  }
+  ksort($expanded);$cells=$expanded;
+ }
+ unset($cells);return $rows;
+}
 /** Apply the same year scope and period labels to downloads and upload baselines. */
 function normalizeBodMnjInputDocument(DOMDocument $doc,string $period,bool $original=false): void {
  $year=(int)substr($period,0,4);$month=(int)substr($period,5,2);
@@ -33,40 +46,150 @@ function normalizeBodMnjInputDocument(DOMDocument $doc,string $period,bool $orig
 /** Compare inputs against the template the user actually downloads, not its legacy two-year source. */
 function assertBodMnjInputPeriod(string $period,string $before,string $after): void {
  require_once __DIR__.'/raw_native_period.php';
- $canonical=static function(string $bytes)use($period):string {
-  $doc=rawPeriodDocument($bytes);normalizeBodMnjInputDocument($doc,$period);
-  $path=tempnam(sys_get_temp_dir(),'bod-compare-');$zip=new ZipArchive();
-  try{$zip->open($path,ZipArchive::OVERWRITE);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();return file_get_contents($path);}finally{unlink($path);}
+ $documents=[];
+ foreach([$before,$after] as $bytes){$doc=rawPeriodDocument($bytes);normalizeBodMnjInputDocument($doc,$period);$documents[]=$doc;}
+ $extract=static function(DOMDocument $doc):array {
+  $table=upbBjTables($doc)['BOD MNJ'];$monthly=[];$annual=[];$annualHeaderRow=0;$out=[];
+  foreach(bodMnjInputCells($table) as $r=>$row){
+   $headers=rawNativeMonthHeaders($row);
+   if(count(array_unique($headers))>=2){$monthly=$headers;$annual=[];continue;}
+   $targetHeaders=[];$hasValues=false;
+   foreach($row as $c=>$cell){
+    if($cell->hasAttributeNS(UPB_O,'value')||$cell->hasAttributeNS(UPB_T,'formula'))$hasValues=true;
+    if(preg_match('/^TARGET(?:\s+20\d{2})?$/i',trim($cell->textContent)))$targetHeaders[$c]=true;
+   }
+   if($targetHeaders&&!$hasValues){$annual=$targetHeaders;$annualHeaderRow=$r;continue;}
+   $label='';$first=$monthly?min(array_keys($monthly)):PHP_INT_MAX;
+   foreach($row as $c=>$cell)if($c<$first&&!$cell->hasAttributeNS(UPB_O,'value')&&!$cell->hasAttributeNS(UPB_T,'formula'))$label.=' '.trim($cell->textContent);
+   $targetRow=(bool)preg_match('/\b(?:TARGET|BUDGET|ANGGARAN|ROD)\b/i',$label);
+   foreach($row as $c=>$cell){
+    $target=isset($annual[$c])||($targetRow&&isset($monthly[$c]));
+    if(!$target&&!isset($monthly[$c]))continue;
+    $value=$cell->getAttributeNS(UPB_O,'value');$formula=$cell->getAttributeNS(UPB_T,'formula');
+    // Calculated summaries are not independent target inputs; compare editable source cells.
+
+    // A numeric year immediately beneath an annual header is structural metadata.
+    if(isset($annual[$c])&&preg_match('/^20\d{2}(?:\.0+)?$/',$value)&&$r===$annualHeaderRow+1)continue;
+    if($formula===''&&($value===''||!is_numeric($value)))continue;
+    $out[$r.':'.$c]=['formula'=>$formula,'value'=>(float)$value,'target'=>$target,'month'=>$monthly[$c]??null];
+   }
+  }
+  return $out;
  };
- assertRawNativePeriod($period,$canonical($before),$canonical($after));
+ [$old,$new]=array_map($extract,$documents);$selected=(int)substr($period,5,2)-1;
+ foreach(array_unique(array_merge(array_keys($old),array_keys($new))) as $key){
+  $entry=$old[$key]??$new[$key];$target=$entry['target'];
+  if($target&&$selected===0)continue;
+  if(!$target&&($entry['month']===null||$entry['month']>=$selected))continue;
+  $oldFormula=$old[$key]['formula']??'';$newFormula=$new[$key]['formula']??'';
+  $normalizeFormula=static fn($f)=>strtoupper(preg_replace('/\s+/','',str_replace(['of:=','[.',']',';.'],['','','',';'],$f)));
+  if($oldFormula!==''||$newFormula!==''){
+   if($normalizeFormula($oldFormula)===$normalizeFormula($newFormula))continue;
+  }elseif(abs(($old[$key]['value']??0)-($new[$key]['value']??0))<=0.000001)continue;
+  [$r,$c]=array_map('intval',explode(':',$key));$address=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c).$r;
+  throw new InvalidArgumentException('UPLOAD DITOLAK! BOD MNJ: '.($target?'target':'realisasi bulan sebelumnya').' pada sel '.$address.' berbeda dari sumber tersimpan. Pemeriksaan BOD-MNJ-SEL-20261209.');
+ }
+
 }
 /** Update native monthly blocks without rewriting styles or monthly source formulas. */
 function updateBodMnjNativeYtd(DOMDocument $doc,DOMElement $table,int $month): void {
  require_once __DIR__.'/raw_native_period.php';
- $active=[];$sums=[];
- foreach(upbBjCells($table) as $r=>$row){
+ $active=[];$sums=[];$rowNodes=[];$rowIndex=1;
+ foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rowNodes[$rowIndex]=$node;$rowIndex+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+ foreach(bodMnjInputCells($table) as $r=>$row){
   $headers=[];foreach($row as $c=>$cell){$m=rawPeriodMonth($cell->textContent);if($m!==null)$headers[$m]=$c;}
   if(isset($headers[0],$headers[11])){$active=$headers;continue;}
   if(!$active)continue;
   $first=$active[0];$summary=$first-1;$label='';
   foreach($row as $c=>$cell)if($c<$summary)$label.=' '.strtoupper(trim($cell->textContent));
   if(!preg_match('/(?:GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET|AKTUAL|ACTUAL|%)/',$label))continue;
-  $dest=$row[$summary]??null;if(!$dest||!isset($active[$month-1]))continue;
+  $dest=isset($rowNodes[$r])?upbBjColumnCell($rowNodes[$r],$summary):null;if(!$dest||!isset($active[$month-1]))continue;
   $col=static fn($c)=>\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
   $percent=trim($label)==='%';$value=0;$count=0;
   if($percent){
    $column=$col($summary);$formula='of:=IFERROR([.'.$column.($r-1).']/[.'.$column.($r-2).'];"")';
    $den=$sums[$r-2]??0;$value=$den?($sums[$r-1]??0)/$den:0;
   }else{
-   $range='[.'.$col($first).$r.':.'.$col($active[$month-1]).$r.']';
-   $formula='of:=IF(COUNT('.$range.')=0;"";SUM('.$range.'))';
-   for($m=0;$m<$month;$m++){$cell=$row[$active[$m]]??null;if($cell&&$cell->hasAttributeNS(UPB_O,'value')){$count++;$value+=(float)$cell->getAttributeNS(UPB_O,'value');}}
+   $ref='[.'.$col($active[$month-1]).$r.']';
+   $formula='of:=IF(COUNT('.$ref.')=0;"";'.$ref.')';
+   $cell=$row[$active[$month-1]]??null;
+   if($cell&&$cell->hasAttributeNS(UPB_O,'value')){$count=1;$value=(float)$cell->getAttributeNS(UPB_O,'value');}
   }
   $sums[$r]=$value;$dest->setAttributeNS(UPB_T,'table:formula',$formula);
   $dest->setAttributeNS(UPB_O,'office:value-type','float');$dest->setAttributeNS(UPB_O,'office:value',(string)$value);
   foreach(iterator_to_array($dest->childNodes) as $node)$dest->removeChild($node);
   $dest->appendChild($doc->createElementNS(UPB_X,'text:p',$percent?number_format($value*100,2,'.',',').'%':($count?number_format($value,0,'.',','):'')));
  }
+}
+/** Raw-data review download shows monthly amounts; editing template stays cumulative. */
+function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previousMonthly=null,int $previousMonth=0): string {
+ require_once __DIR__.'/raw_native_period.php';
+ $history=[];
+ if($previousMonthly!==null){$oldDoc=rawPeriodDocument($previousMonthly);$oldTable=upbBjTables($oldDoc)['BOD MNJ']??null;if($oldTable)$history=bodMnjInputCells($oldTable);}
+ $doc=rawPeriodDocument($cumulative);$table=upbBjTables($doc)['BOD MNJ'];
+ $existing=upbBjTables($doc)['INPUT KUMULATIF']??null;if($existing)$existing->parentNode->removeChild($existing);
+ $cells=bodMnjInputCells($table);$nodes=[];$r=1;
+ foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$nodes[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+ $active=[];$monthly=[];$selected=(int)substr($period,5,2)-1;
+ foreach($cells as $r=>$row){
+  $headers=rawNativeMonthHeaders($row);if(count(array_unique($headers))>=2){$active=$headers;continue;}
+  if(!$active)continue;$first=min(array_keys($active));$label='';
+  foreach($row as $c=>$cell)if($c<$first-1)$label.=' '.trim($cell->textContent);
+  if(!preg_match('/(?:GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET|AKTUAL|ACTUAL|%)/i',$label))continue;
+  $byMonth=[];foreach($active as $c=>$m)$byMonth[$m]=$c;ksort($byMonth);
+  $percent=trim($label)==='%';$values=[];
+  foreach($byMonth as $m=>$c){$cell=$row[$c]??null;$v=$cell?$cell->getAttributeNS(UPB_O,'value'):'';$values[$m]=$v!==''?(float)$v:null;}
+  $processedTotal=0.0;$completeHistory=true;
+  foreach($byMonth as $m=>$c){
+   $cell=upbBjColumnCell($nodes[$r],$c);$col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+   if($percent){$den=$monthly[$r-2][$m]??0;$value=$den?($monthly[$r-1][$m]??0)/$den:0;$formula='IFERROR([.'.$col.($r-1).']/[.'.$col.($r-2).'];"")';}
+   else{
+    // Current cumulative amount minus the sum of preceding monthly results.
+    if($m<$previousMonth){
+     $historic=$history[$r][$c]??null;$raw=$historic?$historic->getAttributeNS(UPB_O,'value'):'';
+     if($raw!==''&&is_numeric($raw)){
+      $value=(float)$raw;$processedTotal+=$value;
+      upbBjSetFormula($cell,'0',$value);$cell->removeAttributeNS(UPB_T,'formula');$monthly[$r][$m]=$value;
+      foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($value,0,'.',',');
+      continue;
+     }
+    }
+    $previous=$completeHistory?$processedTotal:null;
+    if($values[$m]===null||$previous===null){$completeHistory=false;$cell->removeAttributeNS(UPB_T,'formula');$cell->removeAttributeNS(UPB_O,'value');$cell->setAttributeNS(UPB_O,'office:value-type','string');while($cell->firstChild)$cell->removeChild($cell->firstChild);continue;}
+    $value=$values[$m]-$previous;$processedTotal+=$value;$formula='0';
+   }
+   upbBjSetFormula($cell,$formula,$value);$cell->removeAttributeNS(UPB_T,'formula');$monthly[$r][$m]=$value;
+   if($percent)$cell->setAttributeNS(UPB_O,'office:value-type','percentage');
+   foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=$percent?number_format($value*100,2,'.',',').'%':number_format($value,0,'.',',');
+  }
+  $summary=upbBjColumnCell($nodes[$r],$first-1);$column=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first-1);
+  if($percent){$den=array_sum(array_slice($monthly[$r-2]??[],0,$selected+1,true));$v=$den?array_sum(array_slice($monthly[$r-1]??[],0,$selected+1,true))/$den:0;$f='IFERROR([.'.$column.($r-1).']/[.'.$column.($r-2).'];"")';}
+  else{$v=$values[$selected]??0;$start=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first);$end=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($byMonth[$selected]);$f='SUM([.'.$start.$r.':.'.$end.$r.'])';}
+  upbBjSetFormula($summary,$f,$v);$summary->removeAttributeNS(UPB_T,'formula');
+ }
+ $path=tempnam(sys_get_temp_dir(),'bod-monthly-review-');$zip=new ZipArchive();
+ try{
+  file_put_contents($path,$cumulative);$zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();
+  // Resolve remaining totals and summary links, then freeze their results in native XML.
+  $book=\PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+  try{
+   $sheet=$book->getSheetByName('BOD MNJ');
+   foreach(bodMnjInputCells($table) as $r=>$row)foreach($row as $c=>$cell){
+    if(!$cell->hasAttributeNS(UPB_T,'formula'))continue;
+    $value=$sheet->getCell([$c,$r])->getCalculatedValue();
+    $cell=upbBjColumnCell($nodes[$r],$c);$cell->removeAttributeNS(UPB_T,'formula');
+    if(is_numeric($value)){
+     $percent=$cell->getAttributeNS(UPB_O,'value-type')==='percentage';
+     $cell->setAttributeNS(UPB_O,'office:value',(string)$value);$cell->setAttributeNS(UPB_O,'office:value-type',$percent?'percentage':'float');
+     foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=$percent?number_format((float)$value*100,2,'.',',').'%':number_format((float)$value,0,'.',',');
+    }else{
+     $cell->removeAttributeNS(UPB_O,'value');$cell->setAttributeNS(UPB_O,'office:value-type','string');
+     foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=is_string($value)&&!str_starts_with($value,'#')?$value:'';
+    }
+   }
+  }finally{$book->disconnectWorksheets();}
+  $zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
+ }finally{unlink($path);}
 }
 /** Preserve the supplied native table, formulas and styles; update period labels only. */
 function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string {
@@ -94,7 +217,7 @@ function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string
   $n=$doc->createElementNS($numberNs,'number:number');$n->setAttributeNS($numberNs,'number:decimal-places','0');$n->setAttributeNS($numberNs,'number:min-integer-digits','1');$n->setAttributeNS($numberNs,'number:grouping','true');$integer->appendChild($n);$auto->appendChild($integer);
   $plainYear=$doc->createElementNS($numberNs,'number:number-style');$plainYear->setAttributeNS($styleNs,'style:name',$stylePrefix.'Year');
   $yn=$doc->createElementNS($numberNs,'number:number');$yn->setAttributeNS($numberNs,'number:decimal-places','0');$yn->setAttributeNS($numberNs,'number:min-integer-digits','4');$yn->setAttributeNS($numberNs,'number:grouping','false');$plainYear->appendChild($yn);$auto->appendChild($plainYear);
-  $yearCells=[];$nativeRows=upbBjCells($table);
+  $yearCells=[];$nativeRows=bodMnjInputCells($table);
   foreach($nativeRows as $r=>$cells)foreach($cells as $c=>$header){
    if(!preg_match('/^(?:TOTAL\s+REALISASI|TARGET|TAHUN|REALISASI)$/i',trim($header->textContent)))continue;
    $candidate=$nativeRows[$r+1][$c]??null;
@@ -157,4 +280,37 @@ function loadBodMnjInputTemplateOds($conn,string $period): string {
   }
  }finally{@unlink($path);}
  return buildBodMnjInputTemplateOds($period,$bytes);
+}
+
+/** Freeze completed months from their own saved period, instead of re-differencing later uploads. */
+function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
+ require_once __DIR__.'/bod_mnj_workbook.php';
+ $year=substr($period,0,4);$selected=(int)substr($period,5,2);$previous=null;$previousMonth=0;
+ // Only read the available historical snapshots once. Never write or migrate source uploads.
+ $records=[];
+ try{
+ $q=$conn->prepare('SELECT report_period,payload FROM `BOD MNJ` WHERE report_period BETWEEN ? AND ? ORDER BY report_period ASC');
+ $first=$year.'-01';$q->bind_param('ss',$first,$period);$q->execute();
+ try{$records=$q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}
+ }catch(mysqli_sql_exception $e){if((int)$e->getCode()!==1146)throw $e;}
+ if(!$records){
+  try{$q=$conn->prepare('SELECT report_period,payload FROM bod_mnj_files WHERE report_period BETWEEN ? AND ? ORDER BY report_period ASC');$q->bind_param('ss',$first,$period);$q->execute();try{$records=$q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}}
+  catch(mysqli_sql_exception $e){if((int)$e->getCode()!==1146)throw $e;}
+ }
+ foreach($records as $record){
+  $recordMonth=(int)substr($record['report_period'],5,2);if($recordMonth>=$selected)break;
+  $payload=json_decode($record['payload'],true,512,JSON_THROW_ON_ERROR);$bytes=base64_decode($payload['base64']??'',true);
+  if($bytes===false||$bytes==='')throw new RuntimeException('Riwayat BOD MNJ tidak valid.');
+  // The history builder shares the same native conversion used by editing templates.
+  $path=tempnam(sys_get_temp_dir(),'bod-history-format-');
+  try{
+   file_put_contents($path,$bytes);$zip=new ZipArchive();$ods=false;
+   if($zip->open($path)===true){$ods=$zip->getFromName('mimetype')==='application/vnd.oasis.opendocument.spreadsheet';$zip->close();}
+   if(!$ods){$book=decodeBodMnjWorkbook($payload['base64'],(int)$year);try{(new \PhpOffice\PhpSpreadsheet\Writer\Ods($book))->save($path);$bytes=file_get_contents($path);}finally{$book->disconnectWorksheets();}}
+  }finally{unlink($path);}
+  $native=buildBodMnjInputTemplateOds($record['report_period'],$bytes);
+  $previous=buildBodMnjRawDataOds($record['report_period'],$native,$previous,$previousMonth);$previousMonth=$recordMonth;
+ }
+ $native=loadBodMnjInputTemplateOds($conn,$period);
+ return buildBodMnjRawDataOds($period,$native,$previous,$previousMonth);
 }

@@ -8,6 +8,17 @@ function rawPeriodMonth(string $text): ?int {
     foreach($aliases as $m=>$names)if(in_array($text,$names,true))return $m;
     return null;
 }
+/** A S/D summary before JAN is not a monthly input column, even if it names APR. */
+function rawNativeMonthHeaders(array $row): array {
+    $headers=[];$january=null;
+    foreach($row as $c=>$cell){$month=rawPeriodMonth($cell->textContent);if($month===0)$january=$january===null?$c:max($january,$c);}
+    foreach($row as $c=>$cell){
+        if($january!==null&&$c<$january)continue;
+        $month=rawPeriodMonth($cell->textContent);if($month===null)continue;
+        for($span=0;$span<max(1,(int)$cell->getAttributeNS(UPB_T,'number-columns-spanned'));$span++)$headers[$c+$span]=$month;
+    }
+    return $headers;
+}
 function rawPeriodDocument(string $bytes): DOMDocument {
     $path=tempnam(sys_get_temp_dir(),'raw-period-');$zip=new ZipArchive();
     try{file_put_contents($path,$bytes);if($zip->open($path)!==true)throw new InvalidArgumentException('File ODS tidak valid.');try{$xml=$zip->getFromName('content.xml');if(!is_string($xml)){
@@ -26,7 +37,7 @@ function rawNativeMonthValues(DOMDocument $doc,string $period,bool $targets=fals
         foreach($cells as $r=>$row){
             foreach($row as $cell){$label=strtoupper(trim($cell->textContent));if(preg_match('/^(?:TH\.?|TAHUN)\s*(20\d{2})$/',$label,$match))$blockYear=$match[1];}
             if($sheetMonth===null&&$blockYear!==$year)continue;
-            $headers=[];foreach($row as $c=>$cell){$m=rawPeriodMonth($cell->textContent);if($m!==null)for($span=0;$span<max(1,(int)$cell->getAttributeNS(UPB_T,'number-columns-spanned'));$span++)$headers[$c+$span]=$m;}
+            $headers=rawNativeMonthHeaders($row);
             if(count(array_unique($headers))>=2){$active=$headers;continue;}
             $labels=[];foreach($row as $c=>$cell){if($cell->hasAttributeNS(UPB_O,'value')||$cell->hasAttributeNS(UPB_T,'formula'))continue;$v=trim(preg_replace('/\s+/u',' ',$cell->textContent));if($v!=='')$labels[$c]=$v;}
             if($sheetMonth!==null){
@@ -112,6 +123,10 @@ function protectRawNativePeriod(string $bytes,string $period): string {
         $cell->setAttributeNS(UPB_T,'table:style-name',$styles[$key]);
     };
     foreach(upbBjTables($doc) as $name=>$table){
+        if($name==='INPUT KUMULATIF'){
+            foreach($table->getElementsByTagNameNS(UPB_T,'table-cell') as $cell)$apply($cell,true);
+            protectRawRekapOds($table);continue;
+        }
         if(in_array(strtoupper($name),['REKAP','KESIMPULAN'],true)){protectRawRekapOds($table);continue;}
         $sheetMonth=rawPeriodMonth($name);
         if($sheetMonth!==null){
@@ -131,7 +146,7 @@ function protectRawNativePeriod(string $bytes,string $period): string {
             if(!isset($sparse[$rowNumber])&&strtoupper($name)!=='BOD MNJ'){$rowNumber+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));continue;}
             $newTargets=[];
             $sparse[$rowNumber]=$sparse[$rowNumber]??[];
-            $headers=[];foreach($sparse[$rowNumber]??[] as $c=>$cell){$month=rawPeriodMonth($cell->textContent);if($month!==null)for($span=0;$span<max(1,(int)$cell->getAttributeNS(UPB_T,'number-columns-spanned'));$span++)$headers[$c+$span]=$month;}
+            $headers=rawNativeMonthHeaders($sparse[$rowNumber]);
             if(count(array_unique($headers))>=2){$active=$headers;$hasMonthly=true;$targetColumns=[];}
             elseif(strtoupper($name)==='BOD MNJ'){
                 $newTargets=[];$hasValues=false;

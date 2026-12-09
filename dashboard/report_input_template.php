@@ -44,9 +44,10 @@ try {
         require_once __DIR__.'/../includes/bod_mnj_input_template.php';
         require_once __DIR__.'/../includes/database.php';
         $conn=openReportConnection();
-        try{$bytes=loadBodMnjInputTemplateOds($conn,$period);}finally{$conn->close();}
+        $bodMonthly=($_GET['mode']??'')!=='cumulative_input';
+        try{$bytes=$bodMonthly?loadBodMnjMonthlyDownloadOds($conn,$period):loadBodMnjInputTemplateOds($conn,$period);}finally{$conn->close();}
         header('Content-Type: application/vnd.oasis.opendocument.spreadsheet');
-        header('Content-Disposition: attachment; filename="Template_BOD MNJ_'.$period.'.ods"');
+        header('Content-Disposition: attachment; filename="'.($bodMonthly?'Raw_Data_Bulanan_':'Template_Input_Kumulatif_').'BOD MNJ_'.$period.'.ods"');
         header('Cache-Control: no-store');echo protectRawNativePeriod($bytes,$period);return;
     }
     if($section==='BOD JML SDM'){

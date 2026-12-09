@@ -554,6 +554,29 @@
     return result;
   };
 
+  global.convertBodMnjCumulativeToMonthly = function(sheet) {
+    const X=global.XLSX, last=X.utils.decode_range(sheet['!ref']).e.r+1;
+    let active=false;
+    for(let r=1;r<=last;r++){
+      const label=String(sheet['B'+r]?.v??'').trim().toUpperCase();
+      if(String(sheet['D'+r]?.v??'').trim().toUpperCase()==='JAN'&&/^(DES|DEC)$/.test(String(sheet['O'+r]?.v??'').trim().toUpperCase())){active=true;continue;}
+      if(!active)continue;
+      if(!/^(GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET$|AKTUAL$|ACTUAL$|%$)/.test(label)){active=false;continue;}
+      if(label==='%'){
+        for(let c=3;c<15;c++){const col=X.utils.encode_col(c),a=sheet[col+(r-1)]?.v,t=sheet[col+(r-2)]?.v;
+          sheet[col+r]={...(sheet[col+r]||{}),t:'n',v:typeof a==='number'&&typeof t==='number'&&t!==0?a/t:0,f:'IFERROR('+col+(r-1)+'/'+col+(r-2)+',"")'};delete sheet[col+r].w;}
+        continue;
+      }
+      const values=Array.from({length:12},(_,i)=>sheet[X.utils.encode_col(i+3)+r]?.v);
+      for(let i=0;i<12;i++){const address=X.utils.encode_col(i+3)+r,v=values[i],p=i?values[i-1]:0;
+        const cell={...(sheet[address]||{})};delete cell.w;
+        if(typeof v!=='number'||typeof p!=='number'){cell.t='s';cell.v='';delete cell.f;}else{cell.t='n';cell.v=v-p;cell.f='('+v+')-('+p+')';}
+        sheet[address]=cell;
+      }
+    }
+    return sheet;
+  };
+
   global.populateBodMnjYtd = function (sheet, period) {
     if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("Periode BOD MNJ tidak valid.");
     const X = global.XLSX, month = Number(period.slice(5, 7));
@@ -712,7 +735,8 @@
         uploaded = result.data;
       } catch (error) { throw new Error("Data BOD MNJ "+targetPeriod+" gagal dimuat: "+error.message); }
       if (uploaded) base64 = uploaded.base64;
-      return base64 ? global.readBodMnjSheet(base64, targetYear, uploaded?.formulas) : null;
+      const sheet=base64 ? global.readBodMnjSheet(base64,targetYear,uploaded?.formulas) : null;
+      return sheet&&uploaded ? global.convertBodMnjCumulativeToMonthly(sheet) : sheet;
     }
     const [loadedCurrent,previous,previousAnnual]=await Promise.all([
       readYear(year,period),

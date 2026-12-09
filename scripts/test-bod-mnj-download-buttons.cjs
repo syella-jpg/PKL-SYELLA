@@ -1,0 +1,7 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('upload/page.html','utf8');
+const start=html.indexOf('  async function downloadReportTemplate('),end=html.indexOf('  $("downloadTemplate").addEventListener',start);
+const calls=[],nodes={downloadTemplate:{},downloadBodCumulative:{},templateHelp:{}};
+const ctx={selectedSection:()=> 'BOD MNJ',periodSelect:{value:'2026-11'},$:id=>nodes[id],LOCAL_FILE_MODE:false,window:{},URLSearchParams,AbortController,setTimeout,clearTimeout,setMsg:()=>{},fetch:async url=>{calls.push(new URL(url,'https://example.test/upload/page.html'));throw new Error('Mock stops before file download');}};
+vm.runInNewContext(html.slice(start,end)+';globalThis.download=downloadReportTemplate;',ctx);
+(async()=>{await ctx.download();assert.equal(calls[0].searchParams.get('mode'),null,'Single button uses monthly route');assert(!html.includes('downloadBodCumulative'),'No extra cumulative-input button or handlers');assert(!html.includes('gunakan Template Input Kumulatif'),'Help does not refer to removed button');const php=fs.readFileSync('dashboard/report_input_template.php','utf8');assert(php.includes("$bodMonthly=($_GET['mode']??'')!=='cumulative_input';"));console.log('PASS single download button requests monthly output; no extra input button. Mock requests only.');})().catch(e=>{console.error(e);process.exitCode=1;});
