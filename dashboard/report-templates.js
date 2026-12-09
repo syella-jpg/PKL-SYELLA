@@ -729,14 +729,14 @@
       let base64 = targetYear === 2025 ? BOD_MNJ_2025_BASE64 : targetYear === 2026 ? BOD_MNJ_2026_BASE64 : null;
       let uploaded = null;
       try {
-        const response = await fetchReportApi(new URL("bod_mnj_api.php?period=" + targetPeriod, apiBase).href, {cache: "no-store"});
+        const response = await fetchReportApi(new URL("bod_mnj_api.php?period=" + targetPeriod + "&view=monthly", apiBase).href, {cache: "no-store"});
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.message || "BOD MNJ gagal dimuat.");
         uploaded = result.data;
       } catch (error) { throw new Error("Data BOD MNJ "+targetPeriod+" gagal dimuat: "+error.message); }
       if (uploaded) base64 = uploaded.base64;
       const sheet=base64 ? global.readBodMnjSheet(base64,targetYear,uploaded?.formulas) : null;
-      return sheet&&uploaded ? global.convertBodMnjCumulativeToMonthly(sheet) : sheet;
+      return sheet&&uploaded&&!uploaded.monthly ? global.convertBodMnjCumulativeToMonthly(sheet) : sheet;
     }
     const [loadedCurrent,previous,previousAnnual]=await Promise.all([
       readYear(year,period),

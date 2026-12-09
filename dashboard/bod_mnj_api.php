@@ -46,7 +46,8 @@ try {
         if (reportIsPharma()) {
             $rows = [];
             if ($record) {
-                $book = decodeBodMnjWorkbook($record['base64'], (int)substr($period, 0, 4));
+                require_once __DIR__.'/../includes/bod_mnj_input_template.php';
+                $book = decodeBodMnjWorkbook(base64_encode(loadBodMnjMonthlyDownloadOds($conn,$period)), (int)substr($period, 0, 4));
                 try {
                     $ytd = $_GET['ytd'] ?? $period;
                     validateBodMnjPeriod($ytd);
@@ -58,6 +59,12 @@ try {
             }
             echo json_encode(['success'=>true,'data'=>['rows'=>$rows]]);
             return;
+        }
+        if($record&&($_GET['view']??'')==='monthly'){
+            require_once __DIR__.'/../includes/bod_mnj_input_template.php';
+            // Exactly the same history-preserving monthly data as the raw-data download.
+            $record['base64']=base64_encode(loadBodMnjMonthlyDownloadOds($conn,$period));
+            $record['formulas']=[];$record['monthly']=true;
         }
         if ($record && !isset($record['formulas'])) {
             $key=reportArtifactKey([$record['base64'],substr($period,0,4)],[__DIR__.'/../includes/bod_mnj_workbook.php',__DIR__.'/../composer.lock']);

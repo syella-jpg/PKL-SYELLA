@@ -1,0 +1,6 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('dashboard/report-templates.js','utf8'),a=src.indexOf('    async function readYear(targetYear, targetPeriod)'),b=src.indexOf('    const [loadedCurrent,previous,previousAnnual]',a);
+const urls=[];let converted=0,monthly=true;
+const ctx={global:{readBodMnjSheet:()=>({L3:{v:19},M3:{v:7}}),convertBodMnjCumulativeToMonthly:s=>{converted++;return s;}},BOD_MNJ_2025_BASE64:null,BOD_MNJ_2026_BASE64:null,URL,apiBase:'https://example.test/dashboard/',fetchReportApi:async url=>{urls.push(String(url));return {ok:true,json:async()=>({success:true,data:{base64:'synthetic',formulas:[],monthly}})};}};
+vm.runInNewContext(src.slice(a,b)+';globalThis.readYear=readYear;',ctx);
+(async()=>{const s=await ctx.readYear(2027,'2027-10');assert.equal(s.L3.v,19);assert.equal(converted,0,'Monthly API output must not be differenced again');assert.equal(new URL(urls[0]).searchParams.get('view'),'monthly');monthly=false;await ctx.readYear(2027,'2027-10');assert.equal(converted,1,'Legacy cumulative API fallback converts exactly once');console.log('PASS browser report requests shared monthly source and avoids double conversion; mock requests only.');})().catch(e=>{console.error(e);process.exitCode=1;});

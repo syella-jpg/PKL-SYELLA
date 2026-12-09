@@ -173,7 +173,10 @@ function readBodMnjWorkbook(int $year, string $period, $conn = null): ?Spreadshe
     validateBodMnjPeriod($period);
     if ((int)substr($period, 0, 4) !== $year) throw new InvalidArgumentException('Tahun dan periode BOD MNJ tidak sesuai.');
     $record = $conn ? findBodMnjRecord($conn, $period) : null;
-    if ($record){$book=decodeBodMnjWorkbook($record['base64'],$year);convertBodMnjCumulativeToMonthly(getBodMnjSheet($book));return $book;}
+    if ($record){
+        require_once __DIR__.'/bod_mnj_input_template.php';
+        return decodeBodMnjWorkbook(base64_encode(loadBodMnjMonthlyDownloadOds($conn,$period)),$year);
+    }
     $file = __DIR__ . '/../dashboard/assets/bod-mnj-' . $year . '.ods';
     if (!is_file($file)) return null;
     $book = IOFactory::load($file);
