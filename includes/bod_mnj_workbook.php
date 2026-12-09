@@ -137,7 +137,7 @@ function saveBodMnjRecord($conn, string $period, string $base64): void
     ensureBodMnjStore($conn);
     require_once __DIR__.'/raw_native_period.php';
     $previous=findBodMnjRecord($conn,$period);
-    if($previous)assertRawNativePeriod($period,base64_decode($previous['base64'],true),base64_decode($base64,true));
+    if($previous){require_once __DIR__.'/bod_mnj_input_template.php';assertBodMnjInputPeriod($period,base64_decode($previous['base64'],true),base64_decode($base64,true));}
     $book=decodeBodMnjWorkbook($base64,(int)substr($period,0,4));
     try { $nonProduct=parseBodMnjNonProduct($book,(int)substr($period,0,4));$formulas=getBodMnjFormulaMap($book); }
     finally { $book->disconnectWorksheets(); }

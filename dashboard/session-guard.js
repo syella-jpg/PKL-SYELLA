@@ -29,7 +29,8 @@
     const user=session();
     if(!user){redirect();return Promise.resolve(null);}
     if(pending)return pending;
-    conceal();verifiedToken='';const token=user.uploadToken;
+    const token=user.uploadToken,background=verifiedToken===token;
+    if(background)reveal();else{conceal();verifiedToken='';}
     const request=(async()=>{
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
       try{
@@ -41,7 +42,7 @@
         if(session()?.uploadToken!==token)return null;
         if(!result?.success||!result.access||!Array.isArray(result.access.permissions))throw new Error('Session unavailable');
         verifiedToken=token;if(message){message.remove();message=null;}reveal();return result;
-      }catch{if(session()?.uploadToken===token)unavailable();return null;}finally{clearTimeout(timer);}
+      }catch{if(session()?.uploadToken===token&&!background)unavailable();return null;}finally{clearTimeout(timer);}
     })();
     pending=request;request.finally(()=>{if(pending===request)pending=null;});return request;
   }
@@ -51,13 +52,13 @@
   global.PortalSession={ready,validate,redirect,authenticated:()=>!!session()&&session().uploadToken===verifiedToken};
   global.fetch=async function(input,options){
     if(!isApi(input))return nativeFetch(input,options);
-    await (pending||ready);
+    if(session()?.uploadToken!==verifiedToken)await (pending||ready);
     const user=session();if(!user){redirect();return denied();}
     if(user.uploadToken!==verifiedToken)return denied(503);
     const token=verifiedToken,response=await nativeFetch(input,options);
     if(response.status===401&&session()?.uploadToken===token)redirect();return response;
   };
-  global.addEventListener('pagehide',()=>{conceal();verifiedToken='';});
+  global.addEventListener('pagehide',()=>{conceal();});
   global.addEventListener('pageshow',event=>{if(event.persisted)validate();});
   global.addEventListener('focus',()=>validate());
   global.addEventListener('storage',event=>{if(event.storageArea===sessionStorage&&event.key===key)validate();});

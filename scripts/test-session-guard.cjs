@@ -23,8 +23,19 @@ function fixture(record,handler,href='https://example.test/dashboard/Rev%20SI(UN
  for(const status of [401,403]){const f=fixture(user,()=>new Response('{}',{status}));await f.window.PortalSession.ready;assert.equal(f.storage.getItem('konimex_login_user'),null);assert(f.attrs.has('data-session-pending'));assert.equal(f.redirects.length,1);}
  let release;const f=fixture(user,url=>String(url).includes('user_access_api')?new Promise(resolve=>release=resolve):valid());
  const read=f.window.fetch('../api/report.php?endpoint=unit_api');assert.equal(f.calls.length,1,'Report read waits for verification');assert(f.attrs.has('data-session-pending'));assert.equal(f.calls[0][1].headers.Authorization,'Bearer '+token);release(valid());await read;assert.equal(f.calls.length,2);assert(!f.attrs.has('data-session-pending'));assert(f.window.PortalSession.authenticated());
- f.events.get('pagehide')();assert(f.attrs.has('data-session-pending'));assert(!f.window.PortalSession.authenticated());
+ f.events.get('pagehide')();assert(f.attrs.has('data-session-pending'));assert(f.window.PortalSession.authenticated());
  f.events.get('pageshow')({persisted:true});release(denied());await new Promise(r=>setImmediate(r));assert.equal(f.redirects.length,1,'Back navigation rechecks expiry');assert(f.attrs.has('data-session-pending'));
+ // Returning from a file picker or minimized window must not blank a verified page.
+ let resume;let initial=true;const focus=fixture(user,()=>initial?valid():new Promise(resolve=>resume=resolve));
+ await focus.window.PortalSession.ready;initial=false;focus.events.get('focus')();
+ assert(!focus.attrs.has('data-session-pending'),'Focus revalidation stays visible');
+ assert(focus.window.PortalSession.authenticated(),'Verified session remains usable during recheck');
+ resume(new Response('{}',{status:503}));await new Promise(r=>setImmediate(r));
+ assert(!focus.attrs.has('data-session-pending'),'Temporary background failure does not hide page');
+ assert.equal(focus.document.body.children.length,0,'No blocking overlay for background failure');
+ focus.events.get('pagehide')();focus.events.get('pageshow')({persisted:true});
+ assert(!focus.attrs.has('data-session-pending'),'Back navigation immediately restores verified page');
+ resume(denied());await new Promise(r=>setImmediate(r));assert.equal(focus.redirects.length,1,'Expired background session redirects');
  const offline=fixture(user,()=>Promise.reject(Error('offline')));await offline.window.PortalSession.ready;assert(offline.storage.getItem('konimex_login_user'),'Temporary failures preserve session');assert(offline.attrs.has('data-session-pending'));assert.equal(offline.document.body.children.length,1,'Retry message visible');assert.equal((await offline.window.fetch('../api/report.php?endpoint=unit_api')).status,503);assert.equal(offline.calls.length,1,'No report reads while verification unavailable');
  let alive=true;const expiry=fixture(user,()=>alive?valid():denied());await expiry.window.PortalSession.ready;alive=false;await expiry.window.fetch('../api/report.php?endpoint=unit_api');assert.equal(expiry.redirects.length,1,'API 401 redirects');
  const logout=fixture(user,valid);await logout.window.PortalSession.ready;logout.storage.removeItem('konimex_login_user');logout.events.get('focus')();assert.equal(logout.redirects.length,1,'Missing session on focus redirects');
