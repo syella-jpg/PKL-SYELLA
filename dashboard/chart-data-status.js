@@ -40,7 +40,7 @@
    const request=++generation;controller?.abort();controller=new AbortController();
    panel.dataset.state='loading';paint('<h3>Status data</h3><p>Memeriksa sumber chart…</p>');
    try{
-    const response=await g.fetch(endpoint+'?'+new URLSearchParams({endpoint:'chart_data_status_api',chart:key,tab,period,policy:'mtm-reset-v3'}),{cache:'no-store',signal:controller.signal}),result=await response.json();
+    const response=await g.fetch(endpoint+'?'+new URLSearchParams({endpoint:'chart_data_status_api',chart:key,tab,period,policy:'without-mtm-v4'}),{cache:'no-store',signal:controller.signal}),result=await response.json();
     const now=context();if(request!==generation||now.period!==period||now.tab!==tab)return;
     if(!response.ok||!result.success||!Array.isArray(result.data))throw new Error(result.message||'Status kelengkapan data belum dapat diperiksa.');
     const view=summary(result.data,period);panel.dataset.state=view.state;paint(view.html);

@@ -32,7 +32,7 @@ function chartStatusDependencies(string $chart,string $tab,bool $pharma=false): 
  if(in_array($tab,['ETHICAL'],true))$groups=['ethical'];
  elseif(in_array($tab,['INTERNATIONAL BUSINESS','IB','EBITDA IB'],true))$groups=['ib'];
  elseif($tab==='MTM')$groups=['mtm'];
- elseif($tab==='CORPORATE')$groups=['unit','target','ethical','ib','mtm'];
+ elseif($tab==='CORPORATE')$groups=['unit','target','ethical','ib'];
  $map=[
   'selling-out'=>$groups,
   'mcm'=>in_array($tab,['ETHICAL','EBITDA IB'],true)?array_merge($groups,['biaya']):['unit','target','biaya'],
