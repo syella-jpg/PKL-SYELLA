@@ -1021,7 +1021,7 @@
         const saved=await uploadUnitSellOutTargets(chosen,periodSelect.value);
         barFill.style.width="100%";
         setMsg("Target UNIT SELL OUT tahun "+saved.year+" berhasil disimpan di database untuk "+saved.groups.map(g=>g.toUpperCase().replace('GB','GB ')).join(', ')+(saved.input_template?". Seluruh kelompok tersimpan dari satu template dan siap dipakai di sheet UNIT."+(saved.ethical_from_source?" Ethical mengikuti sumber terbaru dari bagian ETHICAL.":""):saved.groups.includes("ethical")?". ETHICAL diambil dari TARGET GMEB: Existing Product (Unit) dan New Product (Unit).":saved.groups.includes("ib")?". IB diambil dari gabungan TARGET HRU SALES REVENUE (UNIT) + NEW BUSINESS PRODUCT (UNIT), dengan selisih kumulatif per bulan.":". EXIST = kategori A+B+C; NP = kategori D."),"ok");
-        clearFile();sectionSelect.value=""; updateIbRateField();
+        clearFile(); updateIbRateField();
         return;
       }
       if (selectedSection() === "BOD KX Sell In") {
@@ -1134,7 +1134,7 @@
         await uploadBodMnjFile(chosen, periodSelect.value);
         barFill.style.width = "100%";
         setMsg("BOD MNJ berhasil disimpan untuk " + periodSelect.value + ". Unduhan menampilkan tahun terpilih di atas dan tahun sebelumnya di bawah.", "ok");
-        clearFile(); sectionSelect.value = ""; updateIbRateField();
+        clearFile();  updateIbRateField();
         return;
       }
       if (selectedSection() === "BIAYA") {
@@ -1148,7 +1148,7 @@
         barFill.style.width = "100%";
         const target = periodSelect.value.startsWith("2025-") ? "Target rolling" : "Target";
         setMsg("BIAYA berhasil disimpan untuk " + periodSelect.value + ". " + target + " dan realisasi masuk ke REVENUE EDP MNJ.", "ok");
-        clearFile(); sectionSelect.value = ""; updateIbRateField();
+        clearFile();  updateIbRateField();
         return;
       }
       if(selectedSection() === "MTM"){
@@ -1157,7 +1157,7 @@
           const saved=await uploadMtmAppendix(chosen,periodSelect.value);
           barFill.style.width="100%";
           setMsg("File lampiran MTM "+saved.year+" tersimpan utuh. Tabel ditambahkan setelah LAMPIRAN : MTM "+saved.year+". Gunakan tombol Unduh Data di dashboard untuk mengunduh laporan.","ok");
-          clearFile();sectionSelect.value=""; updateIbRateField();return;
+          clearFile(); updateIbRateField();return;
         }
       }
       const isUnitRevenue = selectedSection() === "UNIT & Revenue";
@@ -1306,8 +1306,8 @@
             ? "Berhasil: \"" + chosen.name + "\" tersimpan di database untuk periode " + period + "."
               : "Berhasil: \"" + chosen.name + "\" terkirim pada bagian " + selectedSection() + (UPLOAD_URL ? "." : " (mode demo)."), "ok");
       clearFile();
-      sectionSelect.value = "";
-      $("ibRate").value = "";
+      
+      
       updateIbRateField();
     } catch (err) {
       if(String(err.message||"").includes("UPLOAD DITOLAK!")){

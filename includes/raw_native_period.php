@@ -155,7 +155,17 @@ function rawNativeTargetColumns(DOMDocument $doc): array {
         foreach(upbBjCells($table) as $row){
             $headers=[];
             foreach($row as $c=>$cell){$label=strtoupper(trim(preg_replace('/\s+/u',' ',$cell->textContent)));if(preg_match('/^(?:TARGET|PLAN|ANGGARAN)(?:\s|$)/',$label))$headers[$c]=$label;}
-            if(count($headers)>=1){$columns=$headers;continue;}
+            // A target input row is not a column heading. In particular, BOD MNJ
+            // has TARGET/AKTUAL rows below monthly headers and summary formulas.
+            $hasInputs=false;$months=[];$hasDescriptor=false;
+            foreach($row as $c=>$cell){
+                if($cell->hasAttributeNS(UPB_O,'value')||$cell->hasAttributeNS(UPB_T,'formula'))$hasInputs=true;
+                $month=rawPeriodMonth($cell->textContent);if($month!==null)$months[$month]=true;
+                if($headers&&$c<min(array_keys($headers))&&trim($cell->textContent)!=='')$hasDescriptor=true;
+            }
+            if(count($months)>=2){$columns=[];continue;}
+            $explicitAnnualHeader=(bool)preg_grep('/^(?:PLAN|ANGGARAN)\b|^TARGET\s+.*20\d{2}/',array_values($headers));
+            if($headers&&!$hasInputs&&($hasDescriptor||$explicitAnnualHeader)){$columns=$headers;continue;}
             if(!$columns)continue;
             $labels=[];foreach($row as $c=>$cell)if(!isset($columns[$c])&&!$cell->hasAttributeNS(UPB_O,'value')&&!$cell->hasAttributeNS(UPB_T,'formula')){ $v=trim($cell->textContent);if($v!=='')$labels[]=$v; }
             if(!$labels)continue;$identity=implode('|',$labels);$n=$duplicates[$identity]??0;$duplicates[$identity]=$n+1;
