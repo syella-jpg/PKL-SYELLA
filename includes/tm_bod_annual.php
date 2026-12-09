@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/tm_bod_layout.php';
 function ensureTmBodAnnual(mysqli $conn): void {
  $conn->query("CREATE TABLE IF NOT EXISTS tm_bod_annual_templates (report_year SMALLINT UNSIGNED PRIMARY KEY,draft_json LONGTEXT NULL,active_json LONGTEXT NULL,version INT NOT NULL DEFAULT 0,updated_by VARCHAR(150) NULL,updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
  $conn->query("CREATE TABLE IF NOT EXISTS tm_bod_template_versions (report_year SMALLINT UNSIGNED NOT NULL,version INT NOT NULL,template_json LONGTEXT NOT NULL,activated_by VARCHAR(150) NOT NULL,activated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(report_year,version)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -24,12 +25,14 @@ function validateTmBodTemplate($config,bool $activate=false): array {
   foreach($targets as $id)if(!is_string($id)||!isset($ids[$id])||($activate&&!isset($enabled[$id])))throw new InvalidArgumentException('Tujuan '.$key.' menunjuk slide yang dihapus/nonaktif. Pilih penggantinya pada pemetaan tujuan.');
  }
  $result=['slides'=>array_values($config['slides']),'routes'=>$config['routes']];
+ if(isset($config['name'])){if(!is_string($config['name'])||mb_strlen(trim($config['name']))>100)throw new InvalidArgumentException('Nama template maksimal 100 karakter.');$result['name']=trim($config['name']);}
  if(isset($config['design'])){
   $d=$config['design'];if(!is_array($d)||!is_string($d['uploadId']??null)||!preg_match('/^[a-f0-9]{32}$/',$d['uploadId']))throw new InvalidArgumentException('Desain upload tidak valid.');
   foreach(['cover','analysis'] as $key)if(!is_int($d[$key]??null)||$d[$key]<0||$d[$key]>11)throw new InvalidArgumentException('Nomor slide desain tidak valid.');
   foreach(['coverColor','analysisColor'] as $key)if(!is_string($d[$key]??null)||!preg_match('/^#[a-fA-F0-9]{6}$/',$d[$key]))throw new InvalidArgumentException('Warna teks desain tidak valid.');
   if(isset($d['sourceYear'])&&(!is_int($d['sourceYear'])||$d['sourceYear']<2026||$d['sourceYear']>2100))throw new InvalidArgumentException('Tahun sumber desain tidak valid.');
   $result['design']=['uploadId'=>$d['uploadId'],'cover'=>$d['cover'],'analysis'=>$d['analysis'],'coverColor'=>$d['coverColor'],'analysisColor'=>$d['analysisColor'],'sourceYear'=>(int)($d['sourceYear']??2026)];
+  if(isset($d['sections']))$result['design']['sections']=validateTmBodLayoutSections($d['sections']);
  }
  return $result;
 }

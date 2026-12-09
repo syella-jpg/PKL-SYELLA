@@ -162,19 +162,19 @@
       svg.append(node);
     }
     const backgrounds=window.TmBodAnnual?.backgrounds,design=window.TmBodAnnual?.design;
-    if (['manufacturing-support', 'marketing-sales'].includes(slide.type)) {
-      image(backgrounds?.analysis || `assets/tm-bod/${slide.type}.png`, 0, 0, 960, 540);
+    if (['manufacturing-support', 'marketing-sales'].includes(slide.type)&&!design?.sections?.[slide.type]) {
+      image(backgrounds?.[slide.type] || backgrounds?.analysis || `assets/tm-bod/${slide.type}.png`, 0, 0, 960, 540);
     } else {
-    image((slide.type === 'cover' ? backgrounds?.cover : backgrounds?.analysis) || (slide.type === 'cover' ? 'assets/tm-bod/cover-background.png' : 'assets/tm-bod/slide-background.png'), 0, 0, 960, 540);
+    image((backgrounds?.[slide.type] || (slide.type === 'cover' ? backgrounds?.cover : backgrounds?.analysis)) || (slide.type === 'cover' ? 'assets/tm-bod/cover-background.png' : 'assets/tm-bod/slide-background.png'), 0, 0, 960, 540);
     if (slide.type !== 'cover' && !backgrounds) image('assets/tm-bod/slide-logo.png', 33, 8, 140, 83);
-    if (slide.bodyImage) image(slide.bodyImage, 34, 158, 820, 310);
+    if (slide.bodyImage) {const box=slide.layout[2];image(slide.bodyImage,box.x,box.y,box.width||820,box.height||310);}
     slide.layout.forEach((layout, index) => {
-      if (index === 2 && slide.bodyImage) return;
+      if(layout.enabled===false||(index === 2 && slide.bodyImage))return;
       const text = document.createElementNS(ns, 'text');
-      Object.entries({ x: layout.x, y: layout.y + layout.size, 'font-family': 'Arial, sans-serif', 'font-size': layout.size, fill: slide.type === 'cover' ? (design?.coverColor||'#fff') : (design?.analysisColor||'#111'), 'font-weight': index < 2 ? 'bold' : 'normal' }).forEach(([key, value]) => text.setAttribute(key, value));
+      Object.entries({ x: layout.x+(layout.align==='center'?(layout.width||0)/2:layout.align==='right'?(layout.width||0):0), 'text-anchor':layout.align==='center'?'middle':layout.align==='right'?'end':'start', y: layout.y + layout.size, 'font-family': 'Arial, sans-serif', 'font-size': layout.size, fill: layout.color||(slide.type === 'cover' ? (design?.coverColor||'#fff') : (design?.analysisColor||'#111')), 'font-weight': index < 2 ? 'bold' : 'normal' }).forEach(([key, value]) => text.setAttribute(key, value));
       layout.lines.forEach((line, lineIndex) => {
         const span = document.createElementNS(ns, 'tspan');
-        span.setAttribute('x', layout.x);
+        span.setAttribute('x',layout.x+(layout.align==='center'?(layout.width||0)/2:layout.align==='right'?(layout.width||0):0));
         span.setAttribute('dy', lineIndex ? layout.size * 1.2 : 0);
         span.textContent = line;
         text.append(span);
@@ -182,6 +182,9 @@
       svg.append(text);
     });
     }
+    const templatePart=design?.sections?.[slide.type||'analysis'];
+    for(const item of templatePart?.images||[])if(item.data)image(item.data,item.x,item.y,item.width,item.height);
+    for(const item of slide.placedImages||[])image(item.data,item.x,item.y,item.width,item.height);
     $('preview-slide').replaceChildren(svg);
     $('slide-position').textContent = `Slide ${position + 1} dari ${slides.length}`;
     $('previous-slide').disabled = position === 0;
@@ -219,9 +222,12 @@
           { ...fitText(subtitle, 24, 820, 54, 14), x: 34, y: 96 },
           { ...fitText(value, 24, 820, 310, 10), x: 34, y: 158 }
         ];
-        const body = rich && (rich.html || rich.images?.length || rich.image) ? await window.TmBodEditor.bodyImage(rich, layout[2].size) : null;
-        if (body) layout[2].overflow = body.overflow;
-        return { name: subtitle || title, fields: layout.map(item => item.lines.join('\n')), fontSizes: layout.map(item => item.size), layout, bodyImage: body?.data || '' };
+        const slide={name:subtitle||title,fields:layout.map(item=>item.lines.join('\n')),fontSizes:layout.map(item=>item.size),layout,bodyImage:''};
+        window.TmBodLayoutEditor?.applySlide(slide,window.TmBodAnnual?.design,fitText);
+        const customBox=window.TmBodAnnual?.design?.sections?.analysis?.boxes?.[2];
+        const placed=window.TmBodTemplateImages?.analysisPlacement(rich,window.TmBodAnnual?.design?.sections?.analysis)||{rich,sources:[],images:[]};slide.analysisImages=placed.sources;slide.placedImages=placed.images;
+        const body=placed.rich&&(placed.rich.html||placed.rich.text||placed.rich.images?.length||placed.rich.image)&&!customBox?.text&&customBox?.enabled!==false?await window.TmBodEditor.bodyImage(placed.rich,slide.layout[2].size,customBox):null;
+        slide.bodyImage=body?.data||'';slide.bodyOverflow=body?.overflow||false;return slide;
       }));
       if (version !== previewVersion || savedQuarter !== $('quarter').value) return;
       slides = restoredSlides;
@@ -244,9 +250,12 @@
       insertions.sort((a, b) => b.index - a.index).forEach(divider => {
         slides.splice(divider.index + 2, 0, { type: divider.type, name: divider.name, fields: ['', '', ''], fontSizes: [24,24,24], layout: [], bodyImage: '' });
       });
+      const design=window.TmBodAnnual?.design;
+      if(design?.sections?.closing)slides.push({type:'closing',name:'Closing',fields:['Terima kasih','',''],fontSizes:[36,24,20],layout:[],bodyImage:''});
+      if(window.TmBodLayoutEditor)slides.forEach(slide=>window.TmBodLayoutEditor.applySlide(slide,design,fitText,{kuartal:quarter,tahun:year,tanggal:dateLabel}));
       position = selectedIndex + 1 + insertions.filter(divider => selectedIndex > divider.index).length;
       render();
-      const tooLong = slides.some(slide => slide.layout.some(item => item.overflow) || slide.fields.some(value => new TextEncoder().encode(value).length > 12000));
+      const tooLong = slides.some(slide => slide.bodyOverflow || slide.layout.some(item => item.overflow) || slide.fields.some(value => new TextEncoder().encode(value).length > 12000));
       $('preview-status').textContent = tooLong ? 'Ada analisis terlalu panjang untuk satu slide. Ringkas isinya lalu simpan kembali sebelum mengunduh.' : '';
       $('preview-download').disabled = tooLong;
       if(director)$('download').disabled=tooLong;
@@ -508,7 +517,7 @@
     $('preview-status').textContent = 'Menyiapkan unduhan…';
     try {
       const endpoint = location.protocol==='file:'?'http://127.0.0.1:8000/api/report.php?endpoint=tm_bod_download':new URL('../api/report.php?endpoint=tm_bod_download', location.href).href;
-      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, year:Number($('cover-year').value), designId:window.TmBodAnnual?.backgrounds?.uploadId||null, slides: slides.map(({ type, fields, fontSizes, bodyImage }) => ({ type, fields, fontSizes, bodyImage })) }) });
+      const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format, year:Number($('cover-year').value), designId:window.TmBodAnnual?.backgrounds?.uploadId||null, slides: slides.map(({ type, fields, fontSizes, bodyImage, analysisImages }) => ({ type, fields, fontSizes, bodyImage, analysisImages })) }) });
       if (!response.ok) {
         let message = `Unduhan gagal (HTTP ${response.status}).`;
         try { message = (await response.json()).message || message; } catch (_) {}

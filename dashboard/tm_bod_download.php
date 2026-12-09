@@ -8,6 +8,7 @@ if(in_array($origin,['null','http://127.0.0.1:8000','http://localhost:8000'],tru
     header('Access-Control-Allow-Headers: Content-Type, Authorization');header('Access-Control-Allow-Methods: POST, OPTIONS');
 }
 if(($_SERVER['REQUEST_METHOD']??'')==='OPTIONS'){http_response_code(204);exit;}
+require_once __DIR__.'/../includes/tm_bod_layout.php';
 // One analysis per slide; retain the corporate master, logo, and background.
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     http_response_code(405);
@@ -51,24 +52,27 @@ try {
     $manifest = new DOMDocument();
     if (!$manifest->loadXML($zip->getFromName('META-INF/manifest.xml'), LIBXML_NONET)) throw new RuntimeException('Manifest template tidak valid.');
     if (!$base || !$styles) throw new RuntimeException('Template slide analisis tidak valid.');
-    $putDesignBackground = static function ($page,string $data,int $index) use ($doc,$zip,$manifest): void {
-        if(!str_starts_with($data,'data:image/png;base64,'))throw new InvalidArgumentException('Background tidak valid.');
-        $bytes=base64_decode(substr($data,22),true);if($bytes===false||!getimagesizefromstring($bytes))throw new InvalidArgumentException('Gambar background tidak valid.');
-        $path='Pictures/AnnualDesign-'.$index.'.png';$zip->addFromString($path,$bytes);
+    $putDesignBackground = static function ($page,string $data,int $index,?array $geometry=null) use ($doc,$zip,$manifest): void {
+        if(!preg_match('/^data:image\/(png|jpeg);base64,/',$data))throw new InvalidArgumentException('Background tidak valid.');
+        $bytes=base64_decode(explode(',',$data,2)[1],true);$info=$bytes===false?false:@getimagesizefromstring($bytes);if(!$info||!in_array($info[2],[IMAGETYPE_PNG,IMAGETYPE_JPEG],true))throw new InvalidArgumentException('Gambar background tidak valid.');
+        $path='Pictures/AnnualDesign-'.$index.($info[2]===IMAGETYPE_JPEG?'.jpg':'.png');$zip->addFromString($path,$bytes);
         $frame=$doc->createElementNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0','draw:frame');
         foreach(['x'=>'0cm','y'=>'0cm','width'=>'25.4cm','height'=>'14.288cm'] as $key=>$value)$frame->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0','svg:'.$key,$value);
+        if($geometry['contain']??false){$scale=min($geometry['width']/$info[0],$geometry['height']/$info[1]);$width=$info[0]*$scale;$height=$info[1]*$scale;$geometry['x']+=($geometry['width']-$width)/2;$geometry['y']+=($geometry['height']-$height)/2;$geometry['width']=$width;$geometry['height']=$height;}
+        if($geometry)foreach(['x','y','width','height'] as $axis)$frame->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0','svg:'.$axis,($geometry[$axis]*25.4/960).'cm');
         $image=$doc->createElementNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0','draw:image');
-        $image->setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',$path);$image->setAttributeNS('http://www.w3.org/1999/xlink','xlink:type','simple');$frame->appendChild($image);$page->insertBefore($frame,$page->firstChild);
-        $entry=$manifest->createElementNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:file-entry');$entry->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:full-path',$path);$entry->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:media-type','image/png');$manifest->documentElement->appendChild($entry);
+        $image->setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',$path);$image->setAttributeNS('http://www.w3.org/1999/xlink','xlink:type','simple');$frame->appendChild($image);if($geometry)$page->appendChild($frame);else $page->insertBefore($frame,$page->firstChild);
+        $entry=$manifest->createElementNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:file-entry');$entry->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:full-path',$path);$entry->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0','manifest:media-type',$info[2]===IMAGETYPE_JPEG?'image/jpeg':'image/png');$manifest->documentElement->appendChild($entry);
     };
     foreach ($slides as $i => $slide) {
         $dividerAssets = ['manufacturing-support' => 'ManufacturingSupport', 'marketing-sales' => 'MarketingSales'];
         $dividerType = $slide['type'] ?? '';
-        if($backgrounds && is_string($dividerType) && isset($dividerAssets[$dividerType])) {
+        $layoutPart=isset($annualDesign['sections'])?tmBodLayoutPart($annualDesign,(string)$dividerType):null;
+        if(!$layoutPart && $backgrounds && is_string($dividerType) && isset($dividerAssets[$dividerType])) {
             $page=$base->cloneNode(false);$page->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0','draw:name',$dividerType.'-'.($i+1));
-            $putDesignBackground($page,$backgrounds['analysis'],$i);$presentation->appendChild($page);continue;
+            $putDesignBackground($page,$backgrounds[$dividerType]??$backgrounds['analysis'],$i);$presentation->appendChild($page);continue;
         }
-        if (is_string($dividerType) && isset($dividerAssets[$dividerType])) {
+        if (!$layoutPart && is_string($dividerType) && isset($dividerAssets[$dividerType])) {
             $page = $base->cloneNode(false);
             $page->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0', 'draw:name', $dividerType . '-' . ($i + 1));
             $page->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0', 'draw:master-page-name', 'Default_20_16');
@@ -110,13 +114,19 @@ try {
                 }
             }
         }
-        if($backgrounds)$putDesignBackground($page,$backgrounds[$isCover?'cover':'analysis'],$i);
+        if($backgrounds)$putDesignBackground($page,$backgrounds[$dividerType]??$backgrounds[$isCover?'cover':'analysis'],$i);
         $presentation->appendChild($page);
         $boxes = $xp->query('./draw:frame/draw:text-box', $page);
         foreach ($values as $k => $value) {
             if (!is_string($value) || strlen($value) > 12000) throw new InvalidArgumentException('Teks slide terlalu panjang atau tidak valid.');
             $size = $sizes[$k];
             if (!is_int($size) || $size < 10 || $size > 42) throw new InvalidArgumentException('Ukuran teks slide tidak valid.');
+            $geometry=$layoutPart['boxes'][$k]??null;
+            if(($geometry['enabled']??true)===false){$frame=$boxes->item($k)->parentNode;$page->removeChild($frame);continue;}
+            if($geometry){
+                $frame=$boxes->item($k)->parentNode;
+                foreach(['x','y','width','height'] as $axis)$frame->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0','svg:'.$axis,($geometry[$axis]*25.4/960).'cm');
+            }
             $styleName = 'AnalysisText' . $i . '_' . $k;
             $style = $doc->createElementNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0', 'style:style');
             $style->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0', 'style:name', $styleName);
@@ -126,8 +136,10 @@ try {
             $properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'fo:font-size', ($size * 0.75) . 'pt');
             $properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'fo:font-family', 'Arial');
             $properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'fo:font-weight', $k < 2 ? 'bold' : 'normal');
-            if($annualDesign)$properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','fo:color',$annualDesign[$isCover?'coverColor':'analysisColor']);
+            if($geometry)$properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','fo:color',$geometry['color']);
+            elseif($annualDesign)$properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','fo:color',$annualDesign[$isCover?'coverColor':'analysisColor']);
             elseif ($isCover) $properties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'fo:color', '#ffffff');
+            if($geometry){$paragraphProperties=$doc->createElementNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0','style:paragraph-properties');$paragraphProperties->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0','fo:text-align',$geometry['align']);$style->appendChild($paragraphProperties);}
             $style->appendChild($properties);
             $styles->appendChild($style);
             $box = $boxes->item($k);
@@ -145,7 +157,7 @@ try {
                 }
             }
         }
-        $bodyImage = $slide['bodyImage'] ?? '';
+        $bodyImage = (($layoutPart['boxes'][2]['enabled']??true)===false)?'':($slide['bodyImage']??'');
         if (!is_string($bodyImage)) throw new InvalidArgumentException('Gambar slide tidak valid.');
         if ($bodyImage !== '') {
             if (strlen($bodyImage) > 3000000 || !str_starts_with($bodyImage, 'data:image/png;base64,')) throw new InvalidArgumentException('Gambar slide terlalu besar atau tidak valid.');
@@ -169,6 +181,8 @@ try {
             $entry->setAttributeNS('urn:oasis:names:tc:opendocument:xmlns:manifest:1.0', 'manifest:media-type', 'image/png');
             $manifest->documentElement->appendChild($entry);
         }
+        foreach(tmBodAnalysisImagePlacements($slide['analysisImages']??[],$layoutPart) as $imageIndex=>$item)$putDesignBackground($page,$item['data'],20000+$i*20+$imageIndex,$item);
+        foreach(($layoutPart['images']??[]) as $imageIndex=>$item)if($item['data']!=='')$putDesignBackground($page,$item['data'],10000+$i*5+$imageIndex,$item);
     }
     $presentation->removeChild($base);
     $zip->addFromString('content.xml', $doc->saveXML());

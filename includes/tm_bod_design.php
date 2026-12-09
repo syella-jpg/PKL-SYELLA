@@ -11,5 +11,6 @@ function tmBodBackgrounds(mysqli $conn,?array $template,int $year): ?array {
  $design=$template['design']??null;if(!$design)return null;
  $pages=tmBodDesignPages($conn,$design['uploadId'],(int)($design['sourceYear']??$year));
  $result=[];foreach(['cover','analysis'] as $key){$index=$design[$key];if(!isset($pages[$index]))throw new InvalidArgumentException('Nomor slide desain tidak tersedia.');$result[$key]=$pages[$index];}
+ foreach(($design['sections']??[]) as $key=>$section){if(!isset($pages[$section['page']]))throw new InvalidArgumentException('Slide background bagian '.$key.' tidak tersedia.');$result[$key]=$pages[$section['page']];}
  $result['uploadId']=$design['uploadId'];return $result;
 }

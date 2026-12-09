@@ -121,20 +121,21 @@
     };
   }
   document.querySelectorAll('main section.analysis').forEach(initEditor);
-  async function bodyImage(saved, fontSize) {
+  async function bodyImage(saved, fontSize, box = null) {
     const canvas = document.createElement('canvas'); canvas.width = 1640; canvas.height = 620;
-    const ctx = canvas.getContext('2d'); ctx.scale(2,2); ctx.textBaseline = 'top'; ctx.fillStyle = '#111';
+    const canvasWidth=box?.width||820,canvasHeight=box?.height||310;
+    const ctx = canvas.getContext('2d'); ctx.scale(1640/canvasWidth,620/canvasHeight); ctx.textBaseline = 'top'; ctx.fillStyle = box?.color||'#111';
     const images = read(saved).images;
-    const hasImage = images.length > 0, width = hasImage && saved.text.trim() ? 470 : 820;
-    const textX = hasImage && saved.text.trim() ? 350 : 0;
+    const hasImage = images.length > 0, width = hasImage && saved.text.trim() ? canvasWidth*470/820 : canvasWidth;
+    const textX = hasImage && saved.text.trim() ? canvasWidth*350/820 : 0;
     const container = document.createElement('div'); container.innerHTML = clean(saved.html || ''); if (!saved.html) container.textContent = saved.text;
-    const paragraphs = []; let runs = [], align = 'left';
+    const paragraphs = []; let runs = [], align = box?.align||'left';
     const flush = () => { if (runs.length) paragraphs.push({ runs, align }); runs = []; };
     function walk(node, style = {}) {
       if (node.nodeType === 3) { runs.push({ text: node.textContent, ...style }); return; }
       if (node.nodeType !== 1) return;
       const block = ['P','DIV','LI','BLOCKQUOTE'].includes(node.tagName);
-      if (block) { flush(); align = node.style.textAlign || 'left'; }
+      if (block) { flush(); align = box?.align || node.style.textAlign || 'left'; }
       if (node.tagName === 'BR') { flush(); if (!paragraphs.length) paragraphs.push({ runs: [], align }); return; }
       if (node.tagName === 'BLOCKQUOTE') runs.push({ text: '“ ', italic: true });
       if (node.tagName === 'LI') runs.push({ text: node.parentElement.tagName === 'OL' ? `${Array.from(node.parentElement.children).indexOf(node)+1}. ` : '• ', ...style });
@@ -159,8 +160,8 @@
       });
       return lines;
     }
-    let size = Math.min(24, Math.max(10,fontSize)), lines = layout(size);
-    while (lines.length * size * 1.2 > 310 && size > 10) lines = layout(--size);
+    let size = Math.min(box?42:24, Math.max(10,fontSize)), lines = layout(size);
+    while (lines.length * size * 1.2 > canvasHeight && size > 10) lines = layout(--size);
     lines.forEach((line, index) => {
       let x = textX + (line.align === 'center' ? (width-line.length)/2 : line.align === 'right' ? width-line.length : 0);
       const y = index * size * 1.2;
@@ -172,10 +173,10 @@
       });
     });
     if (hasImage) {
-      const boxWidth = saved.text.trim() ? 320 : 820;
+      const boxWidth = saved.text.trim() ? canvasWidth*320/820 : canvasWidth;
       const columns = 1;
       const rows = Math.ceil(images.length/columns), gap = 8;
-      const cellWidth = (boxWidth-gap*(columns-1))/columns, cellHeight = (310-gap*(rows-1))/rows;
+      const cellWidth = (boxWidth-gap*(columns-1))/columns, cellHeight = (canvasHeight-gap*(rows-1))/rows;
       for (let i = 0; i < images.length; i++) {
         const picture = new Image(); picture.src = images[i]; await picture.decode();
         const scale = Math.min(cellWidth/picture.width,cellHeight/picture.height);
@@ -183,7 +184,7 @@
         ctx.drawImage(picture,(i%columns)*(cellWidth+gap)+(cellWidth-w)/2,Math.floor(i/columns)*(cellHeight+gap)+(cellHeight-h)/2,w,h);
       }
     }
-    return { data: canvas.toDataURL('image/png'), overflow: lines.length * size * 1.2 > 310 };
+    return { data: canvas.toDataURL('image/png'), overflow: lines.length * size * 1.2 > canvasHeight };
   }
   window.TmBodEditor = { read, bodyImage, initEditor };
 })();
