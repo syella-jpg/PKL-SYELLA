@@ -19,7 +19,14 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     if($section==='BRANCH AVAILABILITY'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/branch_availability.php';readBranchAvailability(file_get_contents($path),$period);return;}
     if($section==='complaint - Accident'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/complaint_input.php';$check=canonicalComplaintInput(file_get_contents($path),$period);$check->disconnectWorksheets();return;}
     if($section==='DOI'){require_once __DIR__.'/../vendor/autoload.php';require_once __DIR__.'/doi_input.php';readDoiInput(file_get_contents($path),$period);return;}
-    $native=['SERVICE LEVEL'=>'service_level_input','BOD MNJ'=>'BOD MNJ','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
+    if($section==='BOD MNJ'){
+        // BOD MNJ stores a JSON payload, not a standalone base64 column.
+        $saved=uploadPrecheckRows($db,'SELECT payload FROM `BOD MNJ` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
+        if(!$saved)$saved=uploadPrecheckRows($db,'SELECT payload FROM bod_mnj_files WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
+        if($saved){$payload=json_decode($saved[0]['payload'],true,512,JSON_THROW_ON_ERROR);$encoded=$payload['base64']??null;$before=is_string($encoded)?base64_decode($encoded,true):false;if($before===false||$before==='')throw new RuntimeException('Riwayat file BOD MNJ tidak valid.');assertRawNativePeriod($period,$before,file_get_contents($path));}
+        return;
+    }
+    $native=['SERVICE LEVEL'=>'service_level_input','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
     if(isset($native[$section])){
         $table=$native[$section];$saved=uploadPrecheckRows($db,'SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
         if($saved){$before=base64_decode($saved[0]['base64'],true);if($before===false)throw new RuntimeException('Riwayat file tidak valid.');assertRawNativePeriod($period,$before,file_get_contents($path));}return;

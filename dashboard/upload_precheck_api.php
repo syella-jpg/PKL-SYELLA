@@ -21,5 +21,5 @@ try{
     uploadPrecheckInput($db,$section,$period,$file['tmp_name']);
     echo json_encode(['success'=>true,'checked'=>true,'message'=>'Pemeriksaan awal selesai. Belum ada data laporan yang disimpan.']);
 }catch(InvalidArgumentException $e){if(http_response_code()<400)http_response_code(400);echo json_encode(['success'=>false,'rejected'=>str_starts_with($e->getMessage(),'UPLOAD DITOLAK!'),'message'=>$e->getMessage()]);}
-catch(Throwable $e){error_log('Upload precheck failed: '.get_class($e));http_response_code(503);echo json_encode(['success'=>false,'rejected'=>false,'message'=>'Pemeriksaan awal belum dapat dilakukan. Periksa koneksi server, lalu coba kembali.']);}
+catch(Throwable $e){error_log('Upload precheck failed: '.get_class($e).' code='.(int)$e->getCode().' section='.($section??'unknown')); http_response_code(503);echo json_encode(['success'=>false,'rejected'=>false,'message'=>'Pemeriksaan awal belum dapat dilakukan. Periksa koneksi server, lalu coba kembali.']);}
 finally{if($db){try{$db->rollback();}finally{$db->close();}}}
