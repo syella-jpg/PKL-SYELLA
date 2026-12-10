@@ -40,6 +40,7 @@ function normalizeBodMnjInputDocument(DOMDocument $doc,string $period,bool $orig
    $text=$original?preg_replace_callback('/\b202[56]\b/',fn($match)=>(string)((int)$match[0]===2026?$year:$year-1),$node->nodeValue):$node->nodeValue;
    $text=preg_replace('/S\/D\s+(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\b/i','S/D '.$long[$month-1],$text);
    $text=preg_replace('/S\/D\s+(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AGS|AUG|SEP|OKT|OCT|NOV|NOP|DES|DEC)\b/i','S/D '.$short[$month-1],$text);
+   $text=preg_replace('/SUMBER\s+DATA\s+DARI\s+FINANCE\s*\/\s*BU\s+IND\b/i','SUMBER DATA DARI FINANCE',$text);
    $node->nodeValue=$text;
   }
 }
@@ -191,6 +192,40 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
   $zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
  }finally{unlink($path);}
 }
+/** Frame populated table sections, including blank input cells, without changing values. */
+function styleBodMnjInputTable(DOMDocument $doc,DOMElement $table): void {
+ $styleNs='urn:oasis:names:tc:opendocument:xmlns:style:1.0';
+ $fo='urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0';
+ $auto=$doc->getElementsByTagNameNS(UPB_O,'automatic-styles')->item(0);
+ $formats=[];foreach($doc->getElementsByTagNameNS($styleNs,'style') as $existing){$format=$existing->getAttributeNS($styleNs,'data-style-name');if($format!=='')$formats[$existing->getAttributeNS($styleNs,'name')]=$format;}
+ $styles=[];$prefix='BodFrame'.bin2hex(random_bytes(4));$active=false;
+ foreach(iterator_to_array($table->childNodes) as $row){
+  if(!$row instanceof DOMElement||$row->localName!=='table-row')continue;
+  $text=trim($row->textContent);
+  if($text===''||preg_match('/SUMBER\s+DATA|SALES\s+MNJ\s+TH/i',$text)){$active=false;continue;}
+  $months=0;
+  foreach($row->getElementsByTagNameNS(UPB_X,'p') as $p)if(preg_match('/^(?:JAN|FEB|MAR|APR|MEI|MAY|JUN|JUL|AGS|AGT|AUG|SEP|OKT|OCT|NOV|DES|DEC)$/i',trim($p->textContent)))$months++;
+  if($months>=2||preg_match('/TOTAL\s+REALISASI/i',$text))$active=true;
+  if(!$active)continue;
+  // B:Q is the bounded native table; A remains a page margin.
+  foreach(range(2,17) as $column){
+   $cell=upbBjColumnCell($row,$column);
+   if($cell->localName==='covered-table-cell')continue;
+   $parent=$cell->getAttributeNS(UPB_T,'style-name');
+   if(!isset($styles[$parent])){
+    $name=$prefix.count($styles);$styles[$parent]=$name;
+    $style=$doc->createElementNS($styleNs,'style:style');
+    $style->setAttributeNS($styleNs,'style:name',$name);$style->setAttributeNS($styleNs,'style:family','table-cell');
+    if($parent!=='')$style->setAttributeNS($styleNs,'style:parent-style-name',$parent);
+    if(isset($formats[$parent]))$style->setAttributeNS($styleNs,'style:data-style-name',$formats[$parent]);
+    $props=$doc->createElementNS($styleNs,'style:table-cell-properties');
+    $props->setAttributeNS($fo,'fo:border','0.5pt solid #94a3b8');
+    $style->appendChild($props);$auto->appendChild($style);
+   }
+   $cell->setAttributeNS(UPB_T,'table:style-name',$styles[$parent]);
+  }
+ }
+}
 /** Preserve the supplied native table, formulas and styles; update period labels only. */
 function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string {
  if(!preg_match('/^(20\d{2})-(0[1-9]|1[0-2])$/D',$period,$m))throw new InvalidArgumentException('Periode BOD MNJ tidak valid.');
@@ -256,6 +291,7 @@ function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string
     }
    }
   }
+  styleBodMnjInputTable($doc,$table);
   if($zip->open($path)!==true)throw new RuntimeException('Template BOD MNJ tidak dapat dibaca.');$opened=true;
   $zip->addFromString('content.xml',$doc->saveXML());$zip->close();$opened=false;return file_get_contents($path);
  }finally{if($opened)$zip->close();@unlink($path);}
