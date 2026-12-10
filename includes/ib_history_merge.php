@@ -1,18 +1,27 @@
 <?php
+/** An upload can contain full-year targets, but cannot prove actuals after its own month. */
+function maskIbSnapshotActuals(array $rows,string $period): array {
+ $last=(int)substr($period,5,2);
+ foreach($rows as &$row){
+  $source=(string)($row['report_period']??'');$month=(int)($row['month_number']??0);
+  $limit=preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D',$source)?min($last,(int)substr($source,5,2)):0;
+  if($month>$limit)foreach(array_keys($row) as $field)if(str_starts_with($field,'actual_'))$row[$field]=null;
+ }unset($row);return $rows;
+}
 /** Fill missing monthly fields only; populated snapshot values (including zero) win. */
 function mergeIbMonthlyHistory(array $primary,array $history,string $period): array
 {
  $year=substr($period,0,4);$last=(int)substr($period,5,2);
  $fields=['target_ib_fm','actual_ib_fm','target_ib_fd','actual_ib_fd','target_new_ib_fm','actual_new_ib_fm','target_new_ib_fd','actual_new_ib_fd','target_mcm','actual_mcm'];
  $byMonth=[];$source=$primary[0]['report_period']??$period;
- foreach($primary as $row)$byMonth[(int)$row['month_number']]=$row;
+ foreach(maskIbSnapshotActuals($primary,$period) as $row)$byMonth[(int)$row['month_number']]=$row;
  usort($history,static fn($a,$b)=>strcmp($b['report_period'],$a['report_period']));
  foreach($history as $row){
   $p=(string)$row['report_period'];$m=(int)$row['month_number'];
   if(substr($p,0,4)!==$year||$p>$period||$m<1||$m>12)continue;
   if(!isset($byMonth[$m]))$byMonth[$m]=array_merge(array_fill_keys($fields,null),['report_period'=>$source,'month_number'=>$m]);
   foreach($fields as $field){
-   if(str_starts_with($field,'actual_')&&$m>$last)continue;
+   if(str_starts_with($field,'actual_')&&$m>min($last,(int)substr($p,5,2)))continue;
    if(($byMonth[$m][$field]??null)===null&&($row[$field]??null)!==null)$byMonth[$m][$field]=$row[$field];
   }
  }
@@ -23,10 +32,12 @@ function mergeIbMonthlyHistory(array $primary,array $history,string $period): ar
 function repairIbMonthlyFromCumulative(array $records,array $cumulative,string $period): array
 {
  $year=substr($period,0,4);$last=(int)substr($period,5,2);$raw=[];
+ $records=maskIbSnapshotActuals($records,$period);
  usort($cumulative,static fn($a,$b)=>strcmp($b['report_period'],$a['report_period']));
  foreach($cumulative as $row){
   $p=(string)$row['report_period'];$m=(int)$row['month_number'];$amount=$row['amount']??null;
   if(substr($p,0,4)!==$year||$p>$period||$m<1||$m>12||$amount===null||!is_numeric($amount))continue;
+  if(($row['value_type']??'')==='ACTUAL'&&$m>min($last,(int)substr($p,5,2)))continue;
   $key=$row['metric_code'].'|'.$row['business_unit'].'|'.$row['value_type'];
   if(!isset($raw[$key][$m]))$raw[$key][$m]=(float)$amount;
  }

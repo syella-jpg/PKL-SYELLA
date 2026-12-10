@@ -36,7 +36,8 @@ foreach(['2026-01','2027-01','2027-02'] as $p){
 $oct=buildReportInputTemplate('IB','2026-10');
 checkIb(fillIbTemplateHistory($oct,'2026-10',$rows)==='2026-11','Later upload supplies earlier months if no October upload exists');
 checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('N6')->getValue()===100.0,'October cumulative restored');
-checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('O6')->getValue()===null,'November excluded when viewing October');
+checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('O6')->getValue()===110.0,'Annual November target remains visible');
+checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('O7')->getValue()===null,'November actual excluded when viewing October');
 checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('P6')->getValue()===null,'December excluded when viewing October');
 // An actual earlier snapshot keeps priority over later revisions.
 $older=$rows;foreach($older as &$r){$r['report_period']='2026-09';$r['target_ib_fm']=1;}unset($r);
