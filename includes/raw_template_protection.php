@@ -39,6 +39,10 @@ function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string 
             foreach($months as $column=>$month)if($month<$selectedMonth-1)$sheet->getStyle($column.'1:'.$column.$sheet->getHighestRow())->getProtection()->setLocked('protected');
             if(!$january)foreach($sheet->getCellCollection()->getCoordinates() as $address){$cell=$sheet->getCell($address);if(!$cell->isFormula()&&is_string($cell->getValue())&&preg_match('/^(?:TARGET(?: |$)|T\.\s*(?:AWAL|ROLLING))/i',trim($cell->getValue()))){$r=$cell->getRow();$sheet->getStyle('A'.$r.':'.$sheet->getHighestColumn().$r)->getProtection()->setLocked('protected');}}
             $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(!$january);
+            if(in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)&&in_array(strtoupper($sheet->getTitle()),['UNIT','REVENUE'],true)){
+                // Spreadsheet protection flags mean 'prohibit': false permits insertion.
+                $sheet->getProtection()->setInsertRows(false)->setDeleteRows(true);
+            }
         }
     }
     if($section==='MNJ'&&($sheet=$book->getSheetByName('MNJ'))){

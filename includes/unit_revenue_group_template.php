@@ -19,9 +19,16 @@ function buildUnitRevenueInputTemplate(string $period,?int $capacity=null,array 
             $summaryRows=$gb==='ET'?['total'=>'TOTAL ETHICAL']:['existing'=>'TOTAL EXISTING','new'=>'TOTAL NEW PRODUCT','total'=>'TOTAL'];
             foreach($summaryRows as $kind=>$summaryLabel){$row=$b[$kind];$s->setCellValue('A'.$row,$summaryLabel);$s->mergeCells('A'.$row.':E'.$row);
                 foreach(range('F','R') as $col){
-                    if($gb==='ET')$formula='=SUM('.$col.$b['first'].':'.$col.$b['last'].')';
+                    if($gb==='ET')$formula='=SUM(OFFSET('.$col.'$'.$b['first'].',0,0,ROW()-ROW('.$col.'$'.$b['first'].'),1))';
                     elseif($kind==='total')$formula='='.$col.$b['existing'].'+'.$col.$b['new'];
-                    else{$terms=[];foreach($kind==='existing'?['A','B','C','ABC']:['D','NP'] as $category)$terms[]='SUMIF($E$'.$b['first'].':$E$'.$b['last'].',"'.$category.'",'.$col.'$'.$b['first'].':'.$col.'$'.$b['last'].')';$formula='='.implode('+',$terms);}
+                    else{
+                        $terms=[];$offset=$kind==='existing'?0:1;
+                        $height='ROW()-ROW($E$'.$b['first'].')-'.$offset;
+                        $criteria='OFFSET($E$'.$b['first'].',0,0,'.$height.',1)';
+                        $amounts='OFFSET('.$col.'$'.$b['first'].',0,0,'.$height.',1)';
+                        foreach($kind==='existing'?['A','B','C','ABC']:['D','NP'] as $category)$terms[]='SUMIF('.$criteria.',"'.$category.'",'.$amounts.')';
+                        $formula='='.implode('+',$terms);
+                    }
                     $s->setCellValue($col.$row,$formula);
                 }
                 $s->getStyle('A'.$row.':R'.$row)->getFill()->setFillType('solid')->getStartColor()->setARGB('FFEAF2FF');$s->getStyle('A'.$row.':R'.$row)->getFont()->setBold(true);
