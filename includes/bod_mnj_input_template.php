@@ -95,9 +95,12 @@ function assertBodMnjInputPeriod(string $period,string $before,string $after): v
 /** Update native monthly blocks without rewriting styles or monthly source formulas. */
 function updateBodMnjNativeYtd(DOMDocument $doc,DOMElement $table,int $month): void {
  require_once __DIR__.'/raw_native_period.php';
- $active=[];$sums=[];$rowNodes=[];$rowIndex=1;
+ $active=[];$sums=[];$rowNodes=[];$rowIndex=1;$nonProduct=false;
  foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rowNodes[$rowIndex]=$node;$rowIndex+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
  foreach(bodMnjInputCells($table) as $r=>$row){
+  $heading=implode(' ',array_map(static fn($cell)=>trim($cell->textContent),$row));
+  if(preg_match('/BIAYA\s+NON\s+PRODUCT/i',$heading))$nonProduct=true;
+  elseif(preg_match('/SALES\s+MNJ\s+TH|BIAYA\s+PROMOSI\s+MNJ/i',$heading))$nonProduct=false;
   $headers=[];foreach($row as $c=>$cell){$m=rawPeriodMonth($cell->textContent);if($m!==null)$headers[$m]=$c;}
   if(isset($headers[0],$headers[11])){$active=$headers;continue;}
   if(!$active)continue;
@@ -110,6 +113,10 @@ function updateBodMnjNativeYtd(DOMDocument $doc,DOMElement $table,int $month): v
   if($percent){
    $column=$col($summary);$formula='of:=IFERROR([.'.$column.($r-1).']/[.'.$column.($r-2).'];"")';
    $den=$sums[$r-2]??0;$value=$den?($sums[$r-1]??0)/$den:0;
+  }elseif($nonProduct&&trim($label)==='TARGET'){
+   $start=$col($active[0]);$end=$col($active[$month-1]);
+   $formula='of:=SUM([.'.$start.$r.':.'.$end.$r.'])';
+   foreach($active as $m=>$c)if($m<$month){$cell=$row[$c]??null;if($cell&&$cell->hasAttributeNS(UPB_O,'value')){$count++;$value+=(float)$cell->getAttributeNS(UPB_O,'value');}}
   }else{
    $ref='[.'.$col($active[$month-1]).$r.']';
    $formula='of:=IF(COUNT('.$ref.')=0;"";'.$ref.')';
@@ -131,20 +138,27 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
  $existing=upbBjTables($doc)['INPUT KUMULATIF']??null;if($existing)$existing->parentNode->removeChild($existing);
  $cells=bodMnjInputCells($table);$nodes=[];$r=1;
  foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$nodes[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
- $active=[];$monthly=[];$selected=(int)substr($period,5,2)-1;
+ $active=[];$monthly=[];$nonProduct=false;$selected=(int)substr($period,5,2)-1;
  foreach($cells as $r=>$row){
+  $heading=implode(' ',array_map(static fn($cell)=>trim($cell->textContent),$row));
+  if(preg_match('/BIAYA\s+NON\s+PRODUCT/i',$heading))$nonProduct=true;
+  elseif(preg_match('/SALES\s+MNJ\s+TH|BIAYA\s+PROMOSI\s+MNJ/i',$heading))$nonProduct=false;
   $headers=rawNativeMonthHeaders($row);if(count(array_unique($headers))>=2){$active=$headers;continue;}
   if(!$active)continue;$first=min(array_keys($active));$label='';
   foreach($row as $c=>$cell)if($c<$first-1)$label.=' '.trim($cell->textContent);
   if(!preg_match('/(?:GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET|AKTUAL|ACTUAL|%)/i',$label))continue;
   $byMonth=[];foreach($active as $c=>$m)$byMonth[$m]=$c;ksort($byMonth);
+  $monthlyTarget=$nonProduct&&strtoupper(trim($label))==='TARGET';
   $percent=trim($label)==='%';$values=[];
   foreach($byMonth as $m=>$c){$cell=$row[$c]??null;$v=$cell?$cell->getAttributeNS(UPB_O,'value'):'';$values[$m]=$v!==''?(float)$v:null;}
   $processedTotal=0.0;$completeHistory=true;
   foreach($byMonth as $m=>$c){
    $cell=upbBjColumnCell($nodes[$r],$c);$col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
    if($percent){$den=$monthly[$r-2][$m]??0;$value=$den?($monthly[$r-1][$m]??0)/$den:0;$formula='IFERROR([.'.$col.($r-1).']/[.'.$col.($r-2).'];"")';}
-   else{
+   elseif($monthlyTarget){
+    if($values[$m]===null){$cell->removeAttributeNS(UPB_T,'formula');$cell->removeAttributeNS(UPB_O,'value');$cell->setAttributeNS(UPB_O,'office:value-type','string');while($cell->firstChild)$cell->removeChild($cell->firstChild);continue;}
+    $value=$values[$m];$formula='0';
+   }else{
     // Current cumulative amount minus the sum of preceding monthly results.
     if($m<$previousMonth){
      $historic=$history[$r][$c]??null;$raw=$historic?$historic->getAttributeNS(UPB_O,'value'):'';
@@ -164,9 +178,11 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
    foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=$percent?number_format($value*100,2,'.',',').'%':number_format($value,0,'.',',');
   }
   $summary=upbBjColumnCell($nodes[$r],$first-1);$column=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first-1);
-  if($percent){$den=array_sum(array_slice($monthly[$r-2]??[],0,$selected+1,true));$v=$den?array_sum(array_slice($monthly[$r-1]??[],0,$selected+1,true))/$den:0;$f='IFERROR([.'.$column.($r-1).']/[.'.$column.($r-2).'];"")';}
-  else{$v=$values[$selected]??0;$start=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first);$end=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($byMonth[$selected]);$f='SUM([.'.$start.$r.':.'.$end.$r.'])';}
+  if($percent){$den=array_sum(array_filter($monthly[$r-2]??[],static fn($m)=>$m<=$selected,ARRAY_FILTER_USE_KEY));$v=$den?array_sum(array_filter($monthly[$r-1]??[],static fn($m)=>$m<=$selected,ARRAY_FILTER_USE_KEY))/$den:0;$f='IFERROR([.'.$column.($r-1).']/[.'.$column.($r-2).'];"")';}
+  else{$v=array_sum(array_filter($monthly[$r]??[],static fn($m)=>$m<=$selected,ARRAY_FILTER_USE_KEY));$start=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($first);$end=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($byMonth[$selected]);$f='SUM([.'.$start.$r.':.'.$end.$r.'])';}
   upbBjSetFormula($summary,$f,$v);$summary->removeAttributeNS(UPB_T,'formula');
+  if($percent)$summary->setAttributeNS(UPB_O,'office:value-type','percentage');
+  foreach($summary->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=$percent?number_format($v*100,2,'.',',').'%':number_format($v,0,'.',',');
  }
  $path=tempnam(sys_get_temp_dir(),'bod-monthly-review-');$zip=new ZipArchive();
  try{

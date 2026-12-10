@@ -556,12 +556,15 @@
 
   global.convertBodMnjCumulativeToMonthly = function(sheet) {
     const X=global.XLSX, last=X.utils.decode_range(sheet['!ref']).e.r+1;
-    let active=false;
+    let active=false, nonProduct=false;
     for(let r=1;r<=last;r++){
       const label=String(sheet['B'+r]?.v??'').trim().toUpperCase();
+      if(label.includes('BIAYA NON PRODUCT'))nonProduct=true;
+      else if(/SALES\s+MNJ\s+TH|BIAYA\s+PROMOSI\s+MNJ/.test(label))nonProduct=false;
       if(String(sheet['D'+r]?.v??'').trim().toUpperCase()==='JAN'&&/^(DES|DEC)$/.test(String(sheet['O'+r]?.v??'').trim().toUpperCase())){active=true;continue;}
       if(!active)continue;
       if(!/^(GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET$|AKTUAL$|ACTUAL$|%$)/.test(label)){active=false;continue;}
+      if(nonProduct&&label==='TARGET')continue;
       if(label==='%'){
         for(let c=3;c<15;c++){const col=X.utils.encode_col(c),a=sheet[col+(r-1)]?.v,t=sheet[col+(r-2)]?.v;
           sheet[col+r]={...(sheet[col+r]||{}),t:'n',v:typeof a==='number'&&typeof t==='number'&&t!==0?a/t:0,f:'IFERROR('+col+(r-1)+'/'+col+(r-2)+',"")'};delete sheet[col+r].w;}

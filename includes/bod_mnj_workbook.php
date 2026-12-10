@@ -158,7 +158,7 @@ function saveBodMnjRecord($conn, string $period, string $base64): void
         foreach ($nonProduct as $row) {
             // Relational reporting stores monthly differences; native uploaded bytes stay YTD.
             $cumulative=$row['values'];$monthly=[];
-            foreach($cumulative as $m=>$value){$previous=$m===0?0:$cumulative[$m-1];$monthly[]=$value===null||$previous===null?null:$value-$previous;}
+            foreach($cumulative as $m=>$value){$previous=$m===0?0:$cumulative[$m-1];$monthly[]=$row['type']==='target'?$value:($value===null||$previous===null?null:$value-$previous);}
             $args=[$period.'-01',$row['year'],$row['type'],...$monthly];
             $query->bind_param('sis'.str_repeat('d',12),...$args);
             if (!$query->execute()) throw new RuntimeException('Rincian BOD MNJ gagal disimpan.');
@@ -212,12 +212,16 @@ function getBodMnjLastDataRow(Worksheet $sheet): int
 
 /** Uploaded monthly inputs are YTD; report cells expose their monthly differences. */
 function convertBodMnjCumulativeToMonthly(Worksheet $sheet): void {
- $active=false;$rows=[];$last=$sheet->getHighestDataRow();
+ $active=false;$rows=[];$last=$sheet->getHighestDataRow();$nonProduct=false;
  for($r=1;$r<=$last;$r++){
+  $section=strtoupper(trim((string)$sheet->getCell('B'.$r)->getValue()));
+  if(str_contains($section,'BIAYA NON PRODUCT'))$nonProduct=true;
+  elseif(preg_match('/SALES\s+MNJ\s+TH|BIAYA\s+PROMOSI\s+MNJ/',$section))$nonProduct=false;
   if(strtoupper(trim((string)$sheet->getCell('D'.$r)->getValue()))==='JAN'&&in_array(strtoupper(trim((string)$sheet->getCell('O'.$r)->getValue())),['DES','DEC'],true)){$active=true;continue;}
   $label=strtoupper(trim((string)$sheet->getCell('B'.$r)->getValue()));
   if(!$active)continue;
   if(!preg_match('/^(GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET$|AKTUAL$|ACTUAL$|%$)/',$label)){$active=false;continue;}
+  if($nonProduct&&$label==='TARGET')continue;
   if($label==='%'){
    for($c=4;$c<=15;$c++){$col=Coordinate::stringFromColumnIndex($c);$a=$sheet->getCell($col.($r-1))->getCalculatedValue();$t=$sheet->getCell($col.($r-2))->getCalculatedValue();$sheet->getCell($col.$r)->setValue('=IFERROR('.$col.($r-1).'/'.$col.($r-2).',"")')->setCalculatedValue(is_numeric($a)&&is_numeric($t)&&$t!=0?$a/$t:0);}
    continue;
