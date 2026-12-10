@@ -7,7 +7,7 @@ const batch=html.slice(start,end);
 async function scenario(pharmaOnly,fail){
  const workbook={Sheets:{}},started=[],release={},messages=[];
  const loader=name=>async()=>{started.push(name);await new Promise((resolve,reject)=>release[name]=()=>fail===name?reject(Error('Synthetic failure')):resolve());workbook.Sheets[name]={value:name};};
- const ctx={workbook,pharmaOnly,selectedPeriod:'2026-10',Promise,toast:message=>messages.push(message),replaceUnitTemplateSheet:loader('UNIT'),replaceEdpTemplateSheet:loader('EDP'),replaceIBTemplateSheet:loader('IB'),replaceMtmTemplateSheet:loader('MTM')};
+ const ctx={workbook,pharmaOnly,options:{chartOnly:true},selectedPeriod:'2026-10',Promise,toast:message=>messages.push(message),replaceUnitTemplateSheet:loader('UNIT'),replaceEdpTemplateSheet:loader('EDP'),replaceIBTemplateSheet:loader('IB'),replaceMtmTemplateSheet:loader('MTM')};
  const run=vm.runInNewContext('(async()=>{'+batch+'return "ready";})()',ctx);
  await Promise.resolve();await Promise.resolve();
  assert.deepEqual(started,pharmaOnly?['UNIT','EDP']:['UNIT','EDP','IB','MTM']);assert.equal(Object.keys(workbook.Sheets).length,0,'All reads start before any is released');

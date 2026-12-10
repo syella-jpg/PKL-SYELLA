@@ -441,8 +441,11 @@
       const book=X.read(result.data.base64,{type:"base64",cellFormula:true});
       return book.Sheets.MNJ||book.Sheets[book.SheetNames[0]];
     };
-    const sources=await Promise.all([read(period),read((year-1)+period.slice(4))]);
-    const priorAnnual=month===12?sources[1]:await read((year-1)+"-12");
+    const [currentSource,previousSource,annualSource]=await Promise.all([
+      read(period),read((year-1)+period.slice(4)),month===12?null:read((year-1)+"-12")
+    ]);
+    const sources=[currentSource,previousSource];
+    const priorAnnual=month===12?previousSource:annualSource;
     for(let block=0;block<2;block++){
       const offset=block*18, source=sources[block];
       put("B"+(1+offset),"DISTRIBUTOR CONTRIBUTION MARGIN "+(year-block));

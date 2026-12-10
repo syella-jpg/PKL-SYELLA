@@ -6,6 +6,14 @@
   const ttl = 5 * 60 * 1000;
   const pending = new Map();
   const freshPending = new Map();
+  const scopedReads = new Map();
+  let activeReadScopes = 0;
+  // Reuse reads only within a single export operation; never retain an export cache.
+  window.ReportReadScope = {async run(task) {
+    activeReadScopes++;
+    try { return await task(); }
+    finally { if (--activeReadScopes === 0) scopedReads.clear(); }
+  }};
   let revision = readRevision();
   function readRevision() {
     try { return localStorage.getItem(revisionKey) || ''; } catch (_) { return ''; }
@@ -13,6 +21,7 @@
   function clear() {
     pending.clear();
     freshPending.clear();
+    scopedReads.clear();
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
         const key = sessionStorage.key(i);
@@ -58,10 +67,12 @@
       entries.sort(([a],[b])=>String(a).localeCompare(String(b)));
       const account=sessionStorage.getItem('konimex_login_user')||'';
       const key=JSON.stringify([url.href,options?.cache,options?.credentials,options?.mode,entries,account,revision]);
-      let request=freshPending.get(key);
+      const reads=activeReadScopes>0?scopedReads:freshPending;
+      let request=reads.get(key);
       if(!request){
-        request=Promise.resolve().then(()=>nativeFetch(input,options));freshPending.set(key,request);
-        request.finally(()=>{if(freshPending.get(key)===request)freshPending.delete(key);}).catch(()=>{});
+        request=Promise.resolve().then(()=>nativeFetch(input,options));reads.set(key,request);
+        request.then(response=>{if(!response.ok&&reads.get(key)===request)reads.delete(key);},()=>{if(reads.get(key)===request)reads.delete(key);});
+        if(reads===freshPending)request.finally(()=>{if(reads.get(key)===request)reads.delete(key);}).catch(()=>{});
       }
       return (await request).clone();
     }

@@ -198,7 +198,7 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script src="download-progress.js?v=control-bar-20261204"></script>
-<script src="report-api-cache.js?v=parallel-reads-20261204"></script>
+<script src="report-api-cache.js?v=export-scope-20261210"></script>
 <script src="assets/sheetjs/xlsx-0.20.3.full.min.js"></script>
 <script src="ratio-biaya-report.js?v=prior-history-20261208"></script>
 <script src="sell-out-in-unit-report.js?v=ratios-20261102"></script>
@@ -211,7 +211,7 @@
 <script src="ods-formula-references.js?v=repeated-cell-formulas-20261208"></script>
 <script src="ratio-upb-report.js?v=20261130"></script>
 <script src="report-formula-patterns.js?v=export-formulas-20261208"></script>
-<script src="report-templates.js?v=bod-history-sync-20261209"></script>
+<script src="report-templates.js?v=parallel-mnj-20261210"></script>
 <link rel="stylesheet" href="revenue-so-detail.css?v=wide-pair-20261124">
 <script src="chart-hover.js?v=detail-ready-20261201"></script>
 <script src="revenue-so-detail.js?v=users-20261201b"></script>
@@ -849,11 +849,18 @@
   }
 
   async function buildReportWorkbook(selectedPeriod, options = {}) {
+    const build = () => buildReportWorkbookUncached(selectedPeriod, options);
+    return window.ReportReadScope ? window.ReportReadScope.run(build) : build();
+  }
+  async function buildReportWorkbookUncached(selectedPeriod, options = {}) {
     const pharmaOnly = window.PortalAccess.pharma();
     const reportYear = Number(selectedPeriod.slice(0, 4));
     const reportMonth = Number(selectedPeriod.slice(5, 7));
     const targetYear = reportYear - 1;
     const upbPending = options.chartOnly || pharmaOnly ? null : prefetchUpbReportData(selectedPeriod);
+    const ethicalPending = pharmaOnly ? null : Promise.resolve().then(
+      () => getEthicalHjpData(reportYear, reportYear + 1, reportYear - 1)
+    ).then(data => ({data}), error => ({error}));
     const sellOutTargetHistory = (() => {
       try { return JSON.parse(localStorage.getItem("konimex_revenue_so_sellout_targets_processed") || "{}"); }
       catch (_) { return {}; }
@@ -1167,19 +1174,20 @@
       [() => replaceIBTemplateSheet(workbook, selectedPeriod), "Template sheet IB gagal dimuat."],
       [() => replaceMtmTemplateSheet(workbook, selectedPeriod), "Template sheet MTM gagal dimuat."]
     );
+    const appendixPending = !pharmaOnly && !options.chartOnly ? Promise.allSettled([
+      replaceDaftarTemplateSheet(workbook,selectedPeriod),
+      replaceServiceLevelSheet(workbook,selectedPeriod),
+      replaceLaunchTemplateSheet(workbook,selectedPeriod),
+      replaceBodJmlSdmTemplateSheet(workbook,selectedPeriod),
+      replaceBodBiReportSheets(workbook,selectedPeriod)
+    ]) : null;
     const coreSheetResults = await Promise.allSettled(coreSheetJobs.map(([load]) => Promise.resolve().then(load)));
     const coreFailure = coreSheetResults.findIndex(result => result.status === "rejected");
     if (coreFailure >= 0) { toast(coreSheetResults[coreFailure].reason?.message || coreSheetJobs[coreFailure][1]); return; }
     if (!pharmaOnly) {
       if (!options.chartOnly) {
       // These loaders populate separate sheets. Wait for all before calculating report tables.
-      const appendixResults = await Promise.allSettled([
-        replaceDaftarTemplateSheet(workbook,selectedPeriod),
-        replaceServiceLevelSheet(workbook,selectedPeriod),
-        replaceLaunchTemplateSheet(workbook,selectedPeriod),
-        replaceBodJmlSdmTemplateSheet(workbook,selectedPeriod),
-        replaceBodBiReportSheets(workbook,selectedPeriod)
-      ]);
+      const appendixResults = await appendixPending;
       const appendixFailure = appendixResults.find(result => result.status === 'rejected');
       if (appendixFailure) { toast(appendixFailure.reason?.message || "Data pendukung laporan gagal dimuat."); return; }
       }
@@ -1203,7 +1211,9 @@
     if (!pharmaOnly) {
       try {
         const reportYear = Number(selectedPeriod.slice(0, 4));
-        const hjpData = await getEthicalHjpData(reportYear, reportYear + 1, reportYear - 1);
+        const ethicalResult = await ethicalPending;
+        if (ethicalResult.error) throw ethicalResult.error;
+        const hjpData = ethicalResult.data;
         await replaceEthicalTemplateSheet(workbook, selectedPeriod, hjpData);
         fillReportEthicalTargets(workbook, selectedPeriod);
       }
@@ -1219,8 +1229,27 @@
     if (options.chartOnly) return workbook;
     window.fillSimulationMcmFormulas?.(workbook);
     appendMcmReportTable(workbook, selectedPeriod);
-    await replaceBodMnjTemplateSheet(workbook, selectedPeriod);
-    await replaceBodKxSellInSheet(workbook, selectedPeriod);
+    // Own-sheet sources start together; dependent report calculations stay below their barriers.
+    const lateJobs = [
+      () => replaceBodMnjTemplateSheet(workbook, selectedPeriod),
+      () => replaceBodKxSellInSheet(workbook, selectedPeriod)
+    ];
+    if (!pharmaOnly) lateJobs.push(
+      () => replaceMnjReportSheet(workbook, selectedPeriod),
+      () => replaceUpbBjKxSheet(workbook, selectedPeriod, upbPending.bj),
+      () => replaceUpbNonBjSheet(workbook, selectedPeriod, upbPending.nonBj),
+      () => replaceUpbDistrSheet(workbook, selectedPeriod),
+      () => replaceDataParetoUpbSheet(workbook, selectedPeriod)
+    );
+    const latePending = lateJobs.map(load => Promise.resolve().then(load).then(
+      () => ({ok:true}), error => ({error})
+    ));
+    const requireLate = async indexes => {
+      const results = await Promise.all(indexes.map(index => latePending[index]));
+      const failed = results.find(result => result.error);
+      if (failed) throw failed.error;
+    };
+    await requireLate([0,1]);
     if (!pharmaOnly) fillMcmEthicalTarget(workbook, selectedPeriod);
     appendSellingInReportTable(workbook, selectedPeriod);
     fillSellingInReportTargets(workbook, selectedPeriod);
@@ -1257,14 +1286,13 @@
     fillAchievementGrowthReportValues(workbook, selectedPeriod);
     if (pharmaOnly) return workbook;
     appendSalesMnjReportTable(workbook, selectedPeriod);
-    await replaceMnjReportSheet(workbook, selectedPeriod);
+    await requireLate([2]);
     fillSalesMnjPriorActual(workbook, selectedPeriod);
     fillSalesMnjTargets(workbook, selectedPeriod);
     fillSalesMnjAchievement(workbook, selectedPeriod);
     fillSalesMnjRatios(workbook);
     appendUpbKonimexReportTable(workbook, selectedPeriod);
-    await replaceUpbBjKxSheet(workbook, selectedPeriod, upbPending.bj);
-    await replaceUpbNonBjSheet(workbook, selectedPeriod, upbPending.nonBj);
+    await requireLate([3,4]);
     fillUpbKonimexPriorFinishedGoods(workbook, selectedPeriod);
     fillUpbKonimexCurrentFinishedGoods(workbook, selectedPeriod);
     fillUpbKonimexFinishedGoodsGrowth(workbook);
@@ -1277,7 +1305,7 @@
     fillUpbKonimexAchievementContribution(workbook);
     buildRatioUpbSheet(workbook, selectedPeriod);
     appendUpbMnjReportTable(workbook, selectedPeriod);
-    await Promise.all([replaceUpbDistrSheet(workbook, selectedPeriod),replaceDataParetoUpbSheet(workbook, selectedPeriod)]);
+    await requireLate([5,6]);
     fillUpbMnjActuals(workbook, selectedPeriod);
     fillUpbMnjRatios(workbook, selectedPeriod);
     appendOnTimeFormulationReportTable(workbook, selectedPeriod);

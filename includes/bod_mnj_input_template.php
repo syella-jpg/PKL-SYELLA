@@ -349,8 +349,17 @@ function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
   try{$q=$conn->prepare('SELECT report_period,payload FROM bod_mnj_files WHERE report_period BETWEEN ? AND ? ORDER BY report_period ASC');$q->bind_param('ss',$first,$period);$q->execute();try{$records=$q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}}
   catch(mysqli_sql_exception $e){if((int)$e->getCode()!==1146)throw $e;}
  }
+ require_once __DIR__.'/report_artifact_cache.php';
+ // Identity includes every source snapshot: changed uploads always produce a new artifact.
+ $dependencies=array_map(static fn($file)=>__DIR__.'/'.$file,['bod_mnj_input_template.php','bod_mnj_workbook.php','raw_native_period.php','upb_bj_template_history.php','ods_upload_xml.php','report_artifact_cache.php','upb_bj_columns.php','upb_bj_group_tables.php','../dashboard/assets/input-templates/bod-mnj.ods','../composer.lock']);
+ $key=reportArtifactKey([$period,json_encode($records,JSON_THROW_ON_ERROR)],$dependencies);
+ return cachedReportArtifact('bod-mnj-monthly-download',$key,static function()use($conn,$period,$records,$year,$selected,$dependencies){
+ $previous=null;$previousMonth=0;$prefix=[];
  foreach($records as $record){
   $recordMonth=(int)substr($record['report_period'],5,2);if($recordMonth>=$selected)break;
+  $prefix[]=$record;
+  $historyKey=reportArtifactKey([$record['report_period'],json_encode($prefix,JSON_THROW_ON_ERROR)],$dependencies);
+  $previous=cachedReportArtifact('bod-mnj-monthly-prefix',$historyKey,static function()use($record,$year,$previous,$previousMonth){
   $payload=json_decode($record['payload'],true,512,JSON_THROW_ON_ERROR);$bytes=base64_decode($payload['base64']??'',true);
   if($bytes===false||$bytes==='')throw new RuntimeException('Riwayat BOD MNJ tidak valid.');
   // The history builder shares the same native conversion used by editing templates.
@@ -361,8 +370,10 @@ function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
    if(!$ods){$book=decodeBodMnjWorkbook($payload['base64'],(int)$year);try{(new \PhpOffice\PhpSpreadsheet\Writer\Ods($book))->save($path);$bytes=file_get_contents($path);}finally{$book->disconnectWorksheets();}}
   }finally{unlink($path);}
   $native=buildBodMnjInputTemplateOds($record['report_period'],$bytes);
-  $previous=buildBodMnjRawDataOds($record['report_period'],$native,$previous,$previousMonth);$previousMonth=$recordMonth;
+  return buildBodMnjRawDataOds($record['report_period'],$native,$previous,$previousMonth);
+  });$previousMonth=$recordMonth;
  }
  $native=loadBodMnjInputTemplateOds($conn,$period);
  return buildBodMnjRawDataOds($period,$native,$previous,$previousMonth);
+ });
 }
