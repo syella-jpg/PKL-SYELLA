@@ -57,6 +57,24 @@
  $('closeDetails').onclick=()=>{if(!busy)$('details').close();};
  $('details').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  $('details').addEventListener('close',()=>{$('detailStatus').textContent='';});
- async function load(){if(busy)return;const id=++sequence;current=null;$('details').close();$('summary').replaceChildren();$('rows').replaceChildren();$('status').textContent='Memuat status file…';try{const result=await request();if(id!==sequence)return;draw(result);$('status').textContent='Menampilkan file untuk '+periodLabel(result.period);}catch(error){if(id===sequence)$('status').textContent=error.message;}}
+ function showTableSkeleton(){
+  document.body.setAttribute('data-table-loading','');
+  $('rows').setAttribute('aria-busy','true');
+  $('summary').innerHTML='<div class="file-skeleton-chips" aria-hidden="true">'+('<span class="file-skeleton file-skeleton-chip"></span>').repeat(3)+'</div>';
+  $('rows').innerHTML=('<tr class="file-skeleton-row" aria-hidden="true"><td><span class="file-skeleton file-skeleton-name"></span><span class="file-skeleton file-skeleton-sub"></span></td><td><span class="file-skeleton file-skeleton-badge"></span></td><td><span class="file-skeleton file-skeleton-action"></span><span class="file-skeleton file-skeleton-sub" style="width:75px"></span></td></tr>').repeat(8);
+ }
+ async function load(){
+  if(busy)return;
+  const id=++sequence;current=null;$('details').close();showTableSkeleton();
+  $('status').textContent='Memuat status file…';
+  try{
+   const result=await request();if(id!==sequence)return;
+   draw(result);$('status').textContent='Menampilkan file untuk '+periodLabel(result.period);
+  }catch(error){
+   if(id===sequence){$('rows').replaceChildren();$('summary').replaceChildren();$('status').textContent=error.message;}
+  }finally{
+   if(id===sequence){$('rows').removeAttribute('aria-busy');document.body.removeAttribute('data-table-loading');}
+  }
+ }
  $('period').onchange=load;load();
 })();
