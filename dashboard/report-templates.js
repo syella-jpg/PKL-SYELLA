@@ -4317,7 +4317,7 @@
       gbRows.set(gb, row);
     }
     for (const [name, members] of [["PHARMA", [1, 4]], ["HCE", [2, 3]], ["FOOD", [5, 6]]]) {
-      if (global.PortalAccess?.pharma() && name !== "PHARMA") continue;
+      if (global.PortalAccess?.pharma() && !members.every(gb => global.PortalAccess.gbs().includes(gb))) continue;
       const row = findRow(name);
       sum(row + 1, members.map((gb) => gbRows.get(gb) + 1));
       sum(row + 2, members.map((gb) => gbRows.get(gb) + 2));

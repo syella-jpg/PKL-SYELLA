@@ -253,7 +253,7 @@
     } catch(failure){error.textContent=failure.message||'Server login tidak dapat dihubungi.';return;}
     try {
       for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key.startsWith('corporate_api_cache_')||key.startsWith('konimex_'))sessionStorage.removeItem(key);}
-      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: access?.role || (/^(?:gb [1-6]|ethical|ib)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator'), transferToken, uploadToken, access}));
+      sessionStorage.setItem('konimex_login_user', JSON.stringify({username: user, role: access?.role || (/^(?:gb [1-6]|ethical|ib|hce|food)$/.test(user) ? user.toUpperCase() : user === 'pharma' ? 'Pharma' : user === 'direksi' ? 'Direksi' : 'Administrator'), transferToken, uploadToken, access}));
     } catch (_) {
       error.textContent = 'Sesi login tidak dapat disimpan. Izinkan penyimpanan browser lalu coba lagi.';
       return;

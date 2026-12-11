@@ -61,7 +61,43 @@
   }
   range.e.r+=count;destination['!ref']=utils.encode_range(range);
  };
+ // Export division reports as values only, without source sheets or cross-scope formulas.
+ global.scopeDivisionReport=function(workbook){
+  const access=global.PortalAccess;
+  if(!['pharma','hce','food'].includes(access?.username?.()))return workbook;
+  const X=global.XLSX,source=workbook.Sheets.LAPORAN;
+  if(!source)throw new Error('Sheet LAPORAN tidak tersedia untuk unduhan divisi.');
+  const allowed=new Set([access.division(),...access.gbs().map(n=>'GB '+n),...(access.username()==='food'?['BISKUIT','CANDY']:[])]);
+  const boundaries=new Set(['CORPORATE','KORPORAT (GB, ETHICAL, IB)','TOTAL (DOMESTIK + EXPORT)','PHARMA','FARMASI','HCE','FOOD','BISKUIT','CANDY','ETHICAL','EKSPOR','IB','INTERNATIONAL BUSINESS','MTM','BIAYA CM',...Array.from({length:6},(_,i)=>'GB '+(i+1))]);
+  const range=X.utils.decode_range(source['!ref']||'A1'),target={},selected=[];
+  let active=false;
+  for(let r=range.s.r;r<=range.e.r;r++){
+   const label=String(source[X.utils.encode_cell({r,c:1})]?.v||'').trim().toUpperCase();
+   let keep=false;
+   if(boundaries.has(label)){active=allowed.has(label);keep=active;}
+   else if(/^(?:TOTAL )?(?:EXISTING|NEW PRODUCT|NEW|NP)(?:\b| \()/.test(label))keep=active;
+   else {
+    const cells=[];for(let c=0;c<=range.e.c;c++)cells.push(source[X.utils.encode_cell({r,c})]);
+    // Preserve shared titles, period/year headings and table column headings only.
+    const text=cells.filter(cell=>cell&&typeof cell.v==='string').map(cell=>cell.v.trim().toUpperCase());
+    const heading=text.some(value=>/^(?:BAGIAN|BUSINESS UNIT|KETERANGAN|REVENUE|REALISASI|TARGET|BUDGET|ACTUAL|AKTUAL|TAHUN|PERIODE|S\/D|YTD|FY|JAN|FEB|MAR|APR|MEI|JUN|JUL|AGU|SEP|OCT|OKT|NOV|DEC|DES|MCM|RATIO|RASIO|ACHIEVEMENT|MTM CONTRIBUTION|UNIT SELL|SELL IN|SELL OUT)(?:\b|\s)/.test(value));
+    keep=heading&&cells.every(cell=>!cell||!cell.f&&(typeof cell.v!=='number'||Number.isInteger(cell.v)&&cell.v>=2000&&cell.v<=2155));
+   }
+   if(keep)selected.push(r);
+  }
+  selected.forEach((r,next)=>{for(let c=0;c<=range.e.c;c++){
+   const cell=source[X.utils.encode_cell({r,c})];if(!cell)continue;
+   const clean={...cell};delete clean.f;delete clean.F;delete clean.l;delete clean.c;delete clean.w;
+   if(clean.v===undefined){clean.t='s';clean.v='';}
+   target[X.utils.encode_cell({r:next,c})]=clean;
+  }});
+  target['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(0,selected.length-1),c:range.e.c}});
+  if(source['!cols'])target['!cols']=source['!cols'];
+  const result=X.utils.book_new();X.utils.book_append_sheet(result,target,'LAPORAN '+access.division());
+  return result;
+ };
  global.writeMtmOds=function(workbook){
+  workbook=global.scopeDivisionReport(workbook);
   const X=global.XLSX,buffer=X.write(workbook,{type:'array',bookType:'ods',cellStyles:true});
   const sheet=workbook.Sheets.MTM;if(!sheet)return buffer;
   const selected=new Map(Object.entries(sheet).filter(([a,c])=>a[0]!=='!'&&(c.z==='0.0%'||c.mtmAppendixNumber&&c.z==='#,##0')&&(c.t==='n'||c.f)));

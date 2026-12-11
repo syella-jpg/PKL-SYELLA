@@ -2,7 +2,7 @@
 require_once __DIR__.'/portal_user_creation.php';
 require_once __DIR__.'/account_password.php';
 /** Account feature grants augment existing server-enforced data scopes. */
-function portalUserNames(): array {return ['gb 1','gb 2','gb 3','gb 4','gb 5','gb 6','ethical','ib','pharma','admin 1','admin 2','test 1','direksi'];}
+function portalUserNames(): array {return ['gb 1','gb 2','gb 3','gb 4','gb 5','gb 6','ethical','ib','pharma','hce','food','admin 1','admin 2','test 1','direksi'];}
 function portalFeatureCatalog(): array {
  $reports=[
  'selling-out'=>['Revenue Konimex Selling Out (RP)','Revenue SO(RP).html',['unit_api','revenue_edp_mnj_api','revenue_so_api','revenue_so_targets_api']],
@@ -41,13 +41,35 @@ function portalUserDefaults(string $user): array {
  if($admin){$out=array_merge($out,array_filter(array_keys($catalog),static fn($key)=>str_starts_with($key,'dashboard:')&&$key!=='dashboard:department'),array_filter(array_keys($catalog),static fn($key)=>str_starts_with($key,'upload:')),['menu:upload','action:analysis','action:download']);}
  elseif($user==='direksi')$out=array_merge($out,['dashboard:tm','action:download','action:tm-notes']);
  elseif(in_array($user,['ethical','ib'],true))$out=array_merge($out,['dashboard:department','menu:upload','upload:'.strtoupper($user)]);
- elseif($user==='pharma'||preg_match('/^gb [1-6]$/D',$user))$out=array_merge($out,array_map(static fn($key)=>'dashboard:'.$key,['selling-out','mcm','selling-in','ratio-biaya','ratio-rp','ratio-unit','mtm-contribution','unit-in','unit-out','achievement']),array_map(static fn($s)=>'upload:'.$s,['UNIT & Revenue','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In']),['menu:upload','action:analysis']);
+ elseif(in_array($user,['pharma','hce','food'],true)||preg_match('/^gb [1-6]$/D',$user))$out=array_merge($out,array_map(static fn($key)=>'dashboard:'.$key,['selling-out','mcm','selling-in','ratio-biaya','ratio-rp','ratio-unit','mtm-contribution','unit-in','unit-out','achievement']),array_map(static fn($s)=>'upload:'.$s,['UNIT & Revenue','BIAYA','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target','BOD KX Sell In']),['menu:upload','action:analysis']);
+ if(in_array($user,['pharma','hce','food'],true))$out[]='action:download';
  if($user==='admin 2')$out=array_merge($out,['files:manage','files:unlock','settings:users','settings:templates']);if($user==='admin 1')$out[]='action:tm-transfer';return array_values(array_unique($out));
 }
 function portalUserMaximum(string $user): array {return array_keys(portalFeatureCatalog());}
-function portalDefaultUser(string $username): array {if(!in_array($username,portalUserNames(),true))throw new RuntimeException('Akun tidak tersedia.',401);return ['username'=>$username,'role'=>preg_match('/^(gb [1-6]|ethical|ib)$/D',$username)?strtoupper($username):($username==='direksi'?'Direksi':($username==='pharma'?'Pharma':'Administrator')),'permissions'=>portalUserDefaults($username),'revision'=>0,'deleted_at'=>null];}
+function portalDefaultUser(string $username): array {if(!in_array($username,portalUserNames(),true))throw new RuntimeException('Akun tidak tersedia.',401);return ['username'=>$username,'role'=>preg_match('/^(gb [1-6]|ethical|ib|hce|food)$/D',$username)?strtoupper($username):($username==='direksi'?'Direksi':($username==='pharma'?'Pharma':'Administrator')),'permissions'=>portalUserDefaults($username),'revision'=>0,'deleted_at'=>null];}
 function portalUserQuery($db,string $sql,string $types='',array $values=[]) {$q=$db->prepare($sql);if($types!=='')$q->bind_param($types,...$values);$q->execute();return $q;}
 function portalUsersSchema($db): void {$db->query(file_get_contents(__DIR__.'/../database/migrations/2026-12-02-portal-user-credentials.sql'));foreach(explode(';',file_get_contents(__DIR__.'/../database/migrations/2026-12-01-portal-users.sql')) as $sql)if(trim($sql)!=='')$db->query($sql);foreach(portalUserNames() as $name){$user=portalDefaultUser($name);$json=json_encode($user['permissions'],JSON_THROW_ON_ERROR);$q=portalUserQuery($db,'INSERT IGNORE INTO portal_users(username,role,permissions) VALUES (?,?,?)','sss',[$name,$user['role'],$json]);$q->close();}}
+/** One-time upgrade for existing division accounts; later permission revocations are preserved. */
+function portalUpgradeDivisionDownload($db,string $username): void {
+ if(!in_array($username,['pharma','hce','food'],true))return;
+ $db->begin_transaction();
+ try{
+  $user=portalLoadUser($db,$username,true);
+  if(!empty($user['deleted_at'])||!in_array('account:login',$user['permissions'],true)){$db->commit();return;}
+  $q=portalUserQuery($db,"SELECT id FROM portal_user_events WHERE username=? AND action='division-download-v1' LIMIT 1",'s',[$username]);
+  $done=$q->get_result()->fetch_assoc();$q->close();
+  if(!$done){
+   $grants=$user['permissions'];
+   if(!in_array('action:download',$grants,true)){
+    $grants[]='action:download';$json=json_encode($grants,JSON_THROW_ON_ERROR);
+    $q=portalUserQuery($db,'UPDATE portal_users SET permissions=?,revision=revision+1 WHERE username=?','ss',[$json,$username]);$q->close();
+   }
+   $json=json_encode($grants,JSON_THROW_ON_ERROR);
+   $q=portalUserQuery($db,"INSERT INTO portal_user_events(username,actor,action,permissions) VALUES (?,'system','division-download-v1',?)",'ss',[$username,$json]);$q->close();
+  }
+  $db->commit();
+ }catch(Throwable $error){$db->rollback();throw $error;}
+}
 function portalLoadUser($db,string $username,bool $lock=false): array {
  try{$q=portalUserQuery($db,'SELECT username,role,permissions,revision,deleted_at FROM portal_users WHERE username=?'.($lock?' FOR UPDATE':''),'s',[$username]);$row=$q->get_result()->fetch_assoc();$q->close();}
  catch(mysqli_sql_exception $error){if((int)$error->getCode()!==1146||$lock)throw $error;return portalDefaultUser($username);}

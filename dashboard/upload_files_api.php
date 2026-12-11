@@ -12,7 +12,7 @@ try{
  if($method==='POST'&&($data['action']??'')==='login'){
   $user=strtolower(trim((string)($data['username']??'')));$password=$data['password']??'';
   if(!is_string($password)||!portalLoginPasswordValid($db,$user,$password))throw new RuntimeException('Username atau password salah.',401);
-  portalUsersSchema($db);$account=portalLoadUser($db,$user);portalAssertActive($account);
+  portalUsersSchema($db);portalUpgradeDivisionDownload($db,$user);$account=portalLoadUser($db,$user);portalAssertActive($account);
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
   $q=uploadLockQuery($db,'INSERT INTO report_upload_sessions(token_hash,username,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 1 DAY))','ss',[$hash,$user]);$q->close();
   setcookie('konimex_report_session',$token,['expires'=>time()+86400,'path'=>'/','httponly'=>true,'secure'=>(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'),'samesite'=>'Lax']);
