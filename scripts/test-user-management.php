@@ -8,7 +8,7 @@ class UserDb {
 class UserStatement {
  public array $args=[],$rows=[];function __construct(public UserDb $db,public string $sql){}function bind_param($types,&...$args){$this->args=$args;}
  function execute(){[$a,$b,$c]=array_pad($this->args,3,null);$sql=$this->sql;
- if(str_starts_with($sql,'INSERT IGNORE INTO portal_users')){if(!isset($this->db->users[$a]))$this->db->users[$a]=['username'=>$a,'role'=>$b,'permissions'=>$c,'revision'=>1,'deleted_at'=>null];}
+ if(str_starts_with($sql,'INSERT IGNORE INTO portal_users')){userCheck(str_contains($sql,'revision,created_at,updated_at')&&str_contains($sql,'1,NOW(),NOW()'),'Account seeding explicitly supplies required default fields');if(!isset($this->db->users[$a]))$this->db->users[$a]=['username'=>$a,'role'=>$b,'permissions'=>$c,'revision'=>1,'deleted_at'=>null];}
  elseif(str_starts_with($sql,'SELECT username,role,permissions'))$this->rows=isset($this->db->users[$a])?[$this->db->users[$a]]:[];
  elseif(str_starts_with($sql,'UPDATE portal_users SET permissions')){$this->db->users[$b]['permissions']=$a;$this->db->users[$b]['revision']++;}
  elseif(str_starts_with($sql,'UPDATE portal_users SET deleted_at')){$this->db->users[$a]['deleted_at']='2026-12-01 12:00:00';$this->db->users[$a]['revision']++;}

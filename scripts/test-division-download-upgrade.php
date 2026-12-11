@@ -36,7 +36,11 @@ foreach(['pharma','hce','food'] as $name){
 }
 unset($db->events['pharma']);$before=$db->users;$db->failAudit=true;
 try{portalUpgradeDivisionDownload($db,'pharma');throw new LogicException('Expected audit failure');}catch(RuntimeException $e){}
-upgradeCheck($db->users===$before,'Failed audit rolls back grant');$db->failAudit=false;
+upgradeCheck($db->users===$before,'Failed audit rolls back grant');
+$stored=portalLoadUser($db,'pharma');
+upgradeCheck(portalTryUpgradeDivisionDownload($db,'pharma')===false,'Optional upgrade failure must not escape into login');
+portalAssertActive($stored);upgradeCheck(portalLoadUser($db,'pharma')['permissions']===$stored['permissions'],'Failed upgrade retains persisted permissions');
+$db->failAudit=false;
 $db->users['pharma']['deleted_at']='2026-12-11';portalUpgradeDivisionDownload($db,'pharma');upgradeCheck(!isset($db->events['pharma']),'Deleted accounts stay untouched');
 $before=$db->users;portalUpgradeDivisionDownload($db,'gb 1');upgradeCheck($before===$db->users,'Other accounts untouched');
 echo "PASS existing division grants upgrade once, later revocation, audit rollback, deleted accounts and unrelated accounts. Mock DB only.\n";

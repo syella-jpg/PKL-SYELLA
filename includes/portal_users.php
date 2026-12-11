@@ -48,7 +48,7 @@ function portalUserDefaults(string $user): array {
 function portalUserMaximum(string $user): array {return array_keys(portalFeatureCatalog());}
 function portalDefaultUser(string $username): array {if(!in_array($username,portalUserNames(),true))throw new RuntimeException('Akun tidak tersedia.',401);return ['username'=>$username,'role'=>preg_match('/^(gb [1-6]|ethical|ib|hce|food)$/D',$username)?strtoupper($username):($username==='direksi'?'Direksi':($username==='pharma'?'Pharma':'Administrator')),'permissions'=>portalUserDefaults($username),'revision'=>0,'deleted_at'=>null];}
 function portalUserQuery($db,string $sql,string $types='',array $values=[]) {$q=$db->prepare($sql);if($types!=='')$q->bind_param($types,...$values);$q->execute();return $q;}
-function portalUsersSchema($db): void {$db->query(file_get_contents(__DIR__.'/../database/migrations/2026-12-02-portal-user-credentials.sql'));foreach(explode(';',file_get_contents(__DIR__.'/../database/migrations/2026-12-01-portal-users.sql')) as $sql)if(trim($sql)!=='')$db->query($sql);foreach(portalUserNames() as $name){$user=portalDefaultUser($name);$json=json_encode($user['permissions'],JSON_THROW_ON_ERROR);$q=portalUserQuery($db,'INSERT IGNORE INTO portal_users(username,role,permissions) VALUES (?,?,?)','sss',[$name,$user['role'],$json]);$q->close();}}
+function portalUsersSchema($db): void {$db->query(file_get_contents(__DIR__.'/../database/migrations/2026-12-02-portal-user-credentials.sql'));foreach(explode(';',file_get_contents(__DIR__.'/../database/migrations/2026-12-01-portal-users.sql')) as $sql)if(trim($sql)!=='')$db->query($sql);foreach(portalUserNames() as $name){$user=portalDefaultUser($name);$json=json_encode($user['permissions'],JSON_THROW_ON_ERROR);$q=portalUserQuery($db,'INSERT IGNORE INTO portal_users(username,role,permissions,revision,created_at,updated_at) VALUES (?,?,?,1,NOW(),NOW())','sss',[$name,$user['role'],$json]);$q->close();}}
 /** One-time upgrade for existing division accounts; later permission revocations are preserved. */
 function portalUpgradeDivisionDownload($db,string $username): void {
  if(!in_array($username,['pharma','hce','food'],true))return;
@@ -69,6 +69,15 @@ function portalUpgradeDivisionDownload($db,string $username): void {
   }
   $db->commit();
  }catch(Throwable $error){$db->rollback();throw $error;}
+}
+/** Optional upgrade must not prevent authentication using the stored account grants. */
+function portalTryUpgradeDivisionDownload($db,string $username): bool {
+ try{portalUpgradeDivisionDownload($db,$username);return true;}
+ catch(Throwable $error){
+  // Log only exception type/code; never credentials, SQL, hostnames or account data.
+  error_log('Upload/login backend: stage division-download-upgrade '.get_class($error).' code '.(int)$error->getCode());
+  return false;
+ }
 }
 function portalLoadUser($db,string $username,bool $lock=false): array {
  try{$q=portalUserQuery($db,'SELECT username,role,permissions,revision,deleted_at FROM portal_users WHERE username=?'.($lock?' FOR UPDATE':''),'s',[$username]);$row=$q->get_result()->fetch_assoc();$q->close();}
