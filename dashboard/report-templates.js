@@ -148,7 +148,21 @@
     const defs=percentStyle+integerStyle+decimalStyle+Array.from(styles.values(),s=>'<style:style style:name="'+s.name+'" style:family="table-cell" style:parent-style-name="'+s.parent+'"'+(s.percent?' style:data-style-name="OTFPercent2"':s.integer?' style:data-style-name="OTFInteger"':s.decimal2?' style:data-style-name="OTFDecimal2"':'')+'><style:table-cell-properties fo:background-color="#'+s.fill+'"'+(s.border?' fo:border="0.5pt solid #000000"':'')+(s.doiWrap?' fo:wrap-option="wrap" style:vertical-align="middle"':'')+'/><style:paragraph-properties'+(s.doiAlign?' fo:text-align="'+({center:'center',right:'end',left:'start'}[s.doiAlign]||'start')+'"':'')+(s.indent?' fo:margin-left="0.4cm"':'')+'/><style:text-properties fo:color="#'+s.fontColor+'" fo:font-weight="'+(s.bold?'bold':'normal')+'" fo:font-style="'+(s.italic?'italic':'normal')+'"/></style:style>').join("");
     xml=xml.replace('</office:automatic-styles>',defs+'</office:automatic-styles>');X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   }
+  global.neutralizeReportBlueFills=function(workbook){
+    const source=workbook.Sheets.LAPORAN;if(!source)return workbook;
+    let sheet;
+    for(const [address,cell] of Object.entries(source)){
+      const color=cell?.s?.fill?.fgColor?.rgb;
+      if(typeof color!=='string'||! /^(?:[A-Fa-f0-9]{6}|[A-Fa-f0-9]{8})$/.test(color))continue;
+      const rgb=color.slice(-6),r=parseInt(rgb.slice(0,2),16),g=parseInt(rgb.slice(2,4),16),b=parseInt(rgb.slice(4,6),16);
+      if(b<=r||b<g)continue;
+      if(!sheet)sheet={...source};
+      sheet[address]={...cell,s:{...cell.s,fill:{...cell.s.fill,patternType:'solid',fgColor:{rgb:'FFFFFF'},bgColor:{rgb:'FFFFFF'}}}};
+    }
+    return sheet?{...workbook,Sheets:{...workbook.Sheets,LAPORAN:sheet}}:workbook;
+  };
   global.writeMtmOds=function(workbook){
+    workbook=global.neutralizeReportBlueFills(workbook);
     const X=global.XLSX;
     let buffer=writeReportOdsBeforeUpb?writeReportOdsBeforeUpb(workbook):X.write(workbook,{type:"array",bookType:"ods",cellStyles:true});
     if(!workbook.costSavingNativeOds&&!workbook.ratioUpbPeriod&&!workbook.complaintNativeOds&&!workbook.branchAvailabilityNativeOds&&!workbook.doiNativeOds&&!workbook.nearEdNativeOds&&!workbook.serviceLevelNativeOds&&!workbook.daftarNativeOds&&!workbook.launchNativeOds&&!workbook.bodJmlSdmNativeOds&&!workbook.bodBiSdmNativeOds&&!workbook.bodBiOprNativeOds&&!workbook.Sheets["BOD BI.Opr"]&&!workbook.onTimeFormulationRange&&!workbook.Sheets["UPB BJ kx"]&&!workbook.upbNonBjNativeOds&&!workbook.upbDistrNativeOds&&!workbook.dataParetoUpbNativeOds){

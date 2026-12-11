@@ -30,6 +30,18 @@ function sellingOutInputStyles($sheet,int $start,int $first,int $last,int $metri
  $sheet->duplicateStyle($identity,sellingOutCellColumn($start).$first.':'.sellingOutCellColumn($start+3).$last);
  $sheet->duplicateStyle($numeric,sellingOutCellColumn($start+4).$first.':'.sellingOutCellColumn($start+3+$metrics).$last);
 }
+/** Short, descriptive subtotal names follow inserted/deleted rows without INDEX/ROWS formulas. */
+function sellingOutSubtotalFormula($book,string $range,int $offset,int $column): string {
+ $named=$book->getNamedRange($range);
+ if(!$named)throw new RuntimeException('Subtotal Selling Out tidak ditemukan.');
+ [$first,$last]=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::rangeBoundaries(str_replace('$','',$named->getRange()));
+ $sheet=$named->getWorksheet();$kind=[2=>'EXISTING',1=>'NP',0=>'TOTAL'][$offset];
+ $gb=substr($range,strrpos($range,'_')+1);$target=str_starts_with($range,'SO_T_');
+ $metric=$column%2===1?'UNIT':'REVENUE';
+ $name=$sheet->getTitle().'_'.($gb==='ET'?'ETHICAL':'GB'.$gb).'_'.$kind.($target?'_'.sellingOutMonthlyNames()[intdiv($column-5,2)]:'').'_'.$metric;
+ if(!$book->getNamedRange($name))$book->addNamedRange(new \PhpOffice\PhpSpreadsheet\NamedRange($name,$sheet,'$'.sellingOutCellColumn($first[0]+$column-1).'$'.($last[1]-$offset)));
+ return '='.$name;
+}
 function sellingOutMonthlyRecap($book,$sheet,int $month,array $groups): void {
  $start=count($groups)*7+1;$last=$start+3;$left=sellingOutCellColumn($start);$right=sellingOutCellColumn($last);
  $sheet->setCellValue([$start,5],'REKAP '.sellingOutMonthlyNames()[$month]);$sheet->mergeCells($left.'5:'.$right.'5');
@@ -38,7 +50,7 @@ function sellingOutMonthlyRecap($book,$sheet,int $month,array $groups): void {
  foreach($groups as $gb)foreach(['existing'=>'Existing','new'=>'NP','total'=>'TOTAL'] as $kind=>$label){
   $sheet->setCellValue([$start,$r],sellingOutGroupLabel($gb));$sheet->setCellValue([$start+1,$r],$label);
   $range='SO_M_'.$month.'_'.$gb;$offset=['existing'=>2,'new'=>1,'total'=>0][$kind];
-  foreach([0,1] as $metric)$sheet->setCellValue([$start+2+$metric,$r],'=INDEX('.$range.',ROWS('.$range.')-'.$offset.','.(5+$metric).')');
+  foreach([0,1] as $metric)$sheet->setCellValue([$start+2+$metric,$r],sellingOutSubtotalFormula($book,$range,$offset,5+$metric));
   if($kind==='total')$sheet->getStyle($left.$r.':'.$right.$r)->getFont()->setBold(true);
   $r++;
  }
@@ -72,7 +84,7 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
  $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet();$book->getActiveSheet()->setTitle('REKAP');$target=$book->createSheet();$target->setTitle('TARGET');
  $book->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
  foreach($months as $m=>$month){$s=$book->createSheet();$s->setTitle($month);$s->setShowGridlines(false);$s->setCellValue('A1','REALISASI SELLING OUT — '.$month.' '.$year);$s->setCellValue('A2','Isi UNIT dan REVENUE bulanan dalam Rupiah penuh. A/B/C/ABC/E = Existing; D/NP = New Product.');$s->mergeCells('A1:AV1');$s->mergeCells('A2:AV2');$s->setCellValue('A3','Sisipkan baris produk sebelum TOTAL EXISTING. Kolom identitas dan kategori harus tetap lengkap.');$s->mergeCells('A3:AV3');$s->getStyle('A2:AV3')->getAlignment()->setWrapText(true);
-  foreach($groups as $index=>$gb){$start=$index*7+1;$last=$start+5;$hidden=$sourcePeriod!==null&&$sourcePeriod>$period&&$m+1>$selected;$items=$hidden?[]:array_values(array_filter($products[$gb]??[],static fn($r)=>!empty($r['qty'][$m])||!empty($r['rev'][$m])||($r['qty'][$m]??null)!==null||($r['rev'][$m]??null)!==null));$capacity=$items?count($items)+1:max(1,$spare);$s->setCellValue([$start,5],sellingOutGroupLabel($gb));$s->mergeCells(sellingOutCellColumn($start).'5:'.sellingOutCellColumn($last).'5');sellingOutFrame($s,sellingOutCellColumn($start).'5:'.sellingOutCellColumn($last).'6',true);
+  foreach($groups as $index=>$gb){$start=$index*7+1;$last=$start+5;$hidden=$sourcePeriod!==null&&$sourcePeriod>$period&&$m+1>$selected;$items=$hidden?[]:array_values(array_filter($products[$gb]??[],static fn($r)=>!empty($r['qty'][$m])||!empty($r['rev'][$m])||($r['qty'][$m]??null)!==null||($r['rev'][$m]??null)!==null));$capacity=$items?count($items)+1:max(1,$spare);if($m+1===$selected&&$sourcePeriod!==$period)$capacity=max($capacity,$spare);$s->setCellValue([$start,5],sellingOutGroupLabel($gb));$s->mergeCells(sellingOutCellColumn($start).'5:'.sellingOutCellColumn($last).'5');sellingOutFrame($s,sellingOutCellColumn($start).'5:'.sellingOutCellColumn($last).'6',true);
    foreach([...sellingOutIdentityHeaders(),'UNIT','REVENUE'] as $i=>$header)$s->setCellValue([$start+$i,6],$header);
    foreach($items as $i=>$record){$row=7+$i;foreach(['product_code','principal_product_code','product_name','kategori'] as $c=>$key)$s->getCell([$start+$c,$row])->setValueExplicit((string)$record[$key],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);foreach(['qty','rev'] as $metric=>$key){$value=$sourcePeriod!==null&&$sourcePeriod>$period&&$m+1>$selected?null:($record[$key][$m]??null);if($value!==null)$s->setCellValue([$start+4+$metric,$row],(float)$value);}}
    $summary=sellingOutSummary($s,7,$start,4,2,$capacity);$book->addNamedRange(new \PhpOffice\PhpSpreadsheet\NamedRange('SO_M_'.$m.'_'.$gb,$s,'$'.sellingOutCellColumn($start).'$5:$'.sellingOutCellColumn($last).'$'.$summary['total']));
@@ -123,7 +135,7 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
  $recap=$book->getSheetByName('REKAP');$recap->setShowGridlines(false);$recap->setCellValue('A1','REKAP SELLING OUT '.$year);$recap->mergeCells('A1:AB1');$r=4;
  foreach(['REALISASI','TARGET'] as $view){$recap->setCellValue('A'.$r,$view);$recap->mergeCells('A'.$r.':AB'.$r);sellingOutFrame($recap,'A'.$r.':AB'.($r+2),true);$recap->setCellValue('A'.($r+1),'KELOMPOK');$recap->setCellValue('B'.($r+1),'KATEGORI');
   foreach($months as $m=>$month){$c=3+$m*2;$recap->setCellValue([$c,$r+1],$month);$recap->mergeCells(sellingOutCellColumn($c).($r+1).':'.sellingOutCellColumn($c+1).($r+1));$recap->setCellValue([$c,$r+2],'UNIT');$recap->setCellValue([$c+1,$r+2],'REVENUE');}$r+=3;
-  foreach($groups as $gb)foreach(['existing'=>'Existing','new'=>'NP','total'=>'TOTAL'] as $kind=>$label){$recap->setCellValue('A'.$r,sellingOutGroupLabel($gb));$recap->setCellValue('B'.$r,$label);foreach($months as $m=>$month)foreach([0,1] as $metric){$range=$view==='TARGET'?'SO_T_'.$gb:'SO_M_'.$m.'_'.$gb;$offset=['existing'=>2,'new'=>1,'total'=>0][$kind];$col=$view==='TARGET'?5+$m*2+$metric:5+$metric;$recap->setCellValue([3+$m*2+$metric,$r],'=INDEX('.$range.',ROWS('.$range.')-'.$offset.','.$col.')');}sellingOutFrame($recap,'A'.$r.':Z'.$r);$r++;}$r+=3;
+  foreach($groups as $gb)foreach(['existing'=>'Existing','new'=>'NP','total'=>'TOTAL'] as $kind=>$label){$recap->setCellValue('A'.$r,sellingOutGroupLabel($gb));$recap->setCellValue('B'.$r,$label);foreach($months as $m=>$month)foreach([0,1] as $metric){$range=$view==='TARGET'?'SO_T_'.$gb:'SO_M_'.$m.'_'.$gb;$offset=['existing'=>2,'new'=>1,'total'=>0][$kind];$col=$view==='TARGET'?5+$m*2+$metric:5+$metric;$recap->setCellValue([3+$m*2+$metric,$r],sellingOutSubtotalFormula($book,$range,$offset,$col));}sellingOutFrame($recap,'A'.$r.':Z'.$r);$r++;}$r+=3;
  }
  $recap->getColumnDimension('A')->setWidth(18);$recap->getColumnDimension('B')->setWidth(18);for($c=3;$c<=26;$c++)$recap->getColumnDimension(sellingOutCellColumn($c))->setWidth(18);$recap->getStyle('C7:Z'.$r)->getNumberFormat()->setFormatCode('#,##0;[Red](#,##0);0');$recap->freezePane('C7');
  foreach($book->getAllSheets() as $visible){$visible->getStyle('A1')->getFont()->setBold(true)->setSize(18)->getColor()->setARGB('FF29354A');$visible->getRowDimension(1)->setRowHeight(32);}
