@@ -3,13 +3,47 @@ require_once __DIR__.'/unit_revenue_input_template.php';
 /** The latest saved combined template is authoritative for each included GB's annual target. */
 function loadSellingOutCombinedTargets($db,int $year): array {
  try{$q=$db->prepare('SELECT report_period,payload FROM unit_revenue_input_snapshots WHERE report_period BETWEEN ? AND ? ORDER BY updated_at DESC,report_period DESC');$first=$year.'-01';$last=$year.'-12';$q->bind_param('ss',$first,$last);$q->execute();try{$rows=$q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}}
- catch(mysqli_sql_exception $e){if((int)$e->getCode()===1146)return [];throw $e;}
+ catch(mysqli_sql_exception $e){if((int)$e->getCode()!==1146)throw $e;$rows=[];}
  $groups=[];$records=[];
  foreach($rows as $row){$json=gzdecode($row['payload']);if($json===false)throw new RuntimeException('Riwayat Selling Out tidak valid.');$saved=json_decode($json,true,512,JSON_THROW_ON_ERROR);$candidate=[];
   foreach($saved as $record)if(($record['target_schema']??'')==='SELLING_OUT_V3'&&normalizeUnitRevenueGroup($record['gb']??'')!==null)$candidate[(string)$record['gb']][]=$record;
   foreach($candidate as $gb=>$items)if(!isset($groups[$gb])){$groups[$gb]=true;array_push($records,...$items);}
   if(count($groups)===7)break;
  }
+ return applySellingOutEthicalMasterTargets($records,loadSellingOutEthicalMasterTargets($db,$year));
+}
+/** Uploaded ETHICAL is authoritative for its annual UNIT/HNA targets, including explicit blanks. */
+function loadSellingOutEthicalMasterTargets($db,int $year): array {
+ try{
+  $q=$db->prepare('SELECT kind,month,unit_target,hna_target FROM `ethical HNA dan UNIT` WHERE report_year=?');
+  $q->bind_param('i',$year);$q->execute();$rows=$q->get_result()->fetch_all(MYSQLI_ASSOC);$q->close();
+ }catch(mysqli_sql_exception $error){if((int)$error->getCode()===1146)return [];throw $error;}
+ $records=[];
+ foreach($rows as $row){
+  $month=(int)$row['month']-1;$category=$row['kind'];
+  if($month<0||$month>11||!in_array($category,['existing','streamline','new','np_previous','np_current'],true))continue;
+  $kind=in_array($category,['existing','streamline'],true)?'existing':'new';
+  if(!isset($records[$kind]))$records[$kind]=[
+   'gb'=>'ET','product_code'=>'ETHICAL-SOURCE-'.strtoupper($kind),'principal_product_code'=>'',
+   'product_name'=>'TARGET ETHICAL — '.($kind==='new'?'NP':'EXISTING'),'kategori'=>$kind==='new'?'D':'E',
+   'qty'=>array_fill(0,12,null),'rev'=>array_fill(0,12,null),
+   'target_qty'=>array_fill(0,12,null),'target_rev'=>array_fill(0,12,null),
+   'target_schema'=>'SELLING_OUT_V3','target_only'=>true,'ethical_master'=>true
+  ];
+  foreach(['unit_target'=>'target_qty','hna_target'=>'target_rev'] as $field=>$destination){
+   $value=$row[$field]??null;if($value===null)continue;
+   if(!is_numeric($value)||!is_finite((float)$value)||(float)$value<0)throw new RuntimeException('Target sumber ETHICAL tidak valid.');
+   $records[$kind][$destination][$month]=($records[$kind][$destination][$month]??0)+(float)$value;
+  }
+ }
+ return array_values($records);
+}
+/** Retain Selling Out actuals while replacing only copied ETHICAL targets. */
+function applySellingOutEthicalMasterTargets(array $records,array $baseline): array {
+ $master=array_values(array_filter($baseline,static fn($r)=>!empty($r['ethical_master'])&&(string)($r['gb']??'')==='ET'));
+ if(!$master)return $records;
+ $records=mergeSellingOutTargetHistory($records,$master);
+ // Group sentinels are metadata, never a second set of target values.
  return $records;
 }
 function sellingOutCombinedTargetTotals(array $records): array {
@@ -66,7 +100,7 @@ function mergeSellingOutTargetHistory(array $actual,array $targets): array {
  $actual=array_values(array_filter($actual,static fn($r)=>isset($r['__kind'])||empty($r['target_only'])||!isset($groups[(string)$r['gb']])||isset($incoming[sellingOutRecordKey($r)])));
  foreach($actual as &$r)if(!isset($r['__kind'])&&isset($groups[(string)$r['gb']])){$r['target_qty']=$r['target_rev']=array_fill(0,12,null);$r['target_schema']='SELLING_OUT_V3';}unset($r);
  $known=[];foreach($actual as $i=>$r)if(!isset($r['__kind']))$known[sellingOutRecordKey($r)]=$i;
- foreach($targets as $r){if(($r['__kind']??'')==='selling_out_target_group')continue;$key=sellingOutRecordKey($r);if(isset($known[$key])){foreach(['target_qty','target_rev','target_schema'] as $field)$actual[$known[$key]][$field]=$r[$field];}else{$r['qty']=array_fill(0,12,null);$r['rev']=array_fill(0,12,null);$r['target_only']=true;$actual[]=$r;}}
+ foreach($targets as $r){if(($r['__kind']??'')==='selling_out_target_group')continue;$key=sellingOutRecordKey($r);if(isset($known[$key])){foreach(['target_qty','target_rev','target_schema'] as $field)$actual[$known[$key]][$field]=$r[$field];if(!empty($r['ethical_master']))$actual[$known[$key]]['ethical_master']=true;}else{$r['qty']=array_fill(0,12,null);$r['rev']=array_fill(0,12,null);$r['target_only']=true;$actual[]=$r;}}
  return $actual;
 }
 function loadSellingOutTargetBaseline($db,int $year): array {

@@ -917,6 +917,7 @@ try {
                 require_once __DIR__.'/../includes/selling_out_combined_targets.php';
                 $targetBaseline=loadSellingOutTargetBaseline($conn,(int)substr($period,0,4));
                 if(reportIsPharma())$targetBaseline=reportPharmaRows($targetBaseline,'gb');
+                $unitRevenueTemplateRecords=applySellingOutEthicalMasterTargets($unitRevenueTemplateRecords,$targetBaseline);
                 assertRawTargetPeriod($period,sellingOutTargetPeriodValues($targetBaseline),sellingOutTargetPeriodValues($unitRevenueTemplateRecords));
             }
             $spreadsheet->disconnectWorksheets();

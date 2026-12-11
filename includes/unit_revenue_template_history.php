@@ -5,9 +5,10 @@ require_once __DIR__.'/unit_revenue_input_template.php';
 function selectUnitRevenueHistoryPeriod(string $period,array $available,bool $rawData=false): ?string
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);
-    if($month===1&&!$rawData)return null;
     $eligible=array_values(array_unique(array_filter($available,static fn($p)=>is_string($p)&&preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$p))));
     if(!$eligible)return null;
+    // January restores only its own upload; later legacy periods must not seed it.
+    if($month===1)return in_array($period,$eligible,true)?$period:null;
     $past=array_values(array_filter($eligible,static fn($p)=>$p<=$period));
     return $past?max($past):min($eligible);
 }
@@ -23,7 +24,6 @@ function loadUnitRevenueTemplateHistory(mysqli $conn,string $period,bool $rawDat
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);
     $empty=['source_period'=>null,'records'=>[]];
-    if($month===1&&!$rawData)return $empty;
     $first=$year.'-01';$last=$year.'-12';$snapshotPeriods=[];
     try {
         $q=$conn->prepare('SELECT report_period FROM unit_revenue_input_snapshots WHERE report_period BETWEEN ? AND ?');
@@ -216,7 +216,7 @@ function buildUnitRevenueGroupedTemplateWithHistory(string $period,array $histor
 function buildUnitRevenueTemplateWithHistory(string $period,array $history,bool $rawData=false): \PhpOffice\PhpSpreadsheet\Spreadsheet {
  [$year,$month]=unitRevenueTemplatePeriod($period);$source=$history['source_period']??null;$records=$history['records']??[];
  if(reportIsPharma())$records=reportPharmaRows($records,'gb');
- if(($month===1&&!$rawData)||!is_string($source)||!preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$source)){
+ if(!is_string($source)||!preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$source)||($month===1&&$source!==$period)){
   $targets=[];foreach($records as $r)if(($r['target_schema']??'')==='SELLING_OUT_V3'){$r['qty']=array_fill(0,12,null);$r['rev']=array_fill(0,12,null);$r['target_only']=true;$targets[]=$r;}
   return buildSellingOutMonthlyTemplate($period,$targets);
  }

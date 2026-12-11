@@ -95,6 +95,10 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
  foreach($groups as $index=>$gb){
   $start=$index*29+1;$last=$start+27;$title=5;$first=8;
   $items=$products[$gb]??[];
+  // TARGET is its own plan, not the union of plan rows and monthly actual products.
+  // Once a saved plan exists, do not append actual-only identities as blank target rows.
+  $plans=array_values(array_filter($items,static fn($item)=>!empty($item['target_only'])||array_filter(array_merge($item['target_qty']??[],$item['target_rev']??[]),static fn($v)=>$v!==null)));
+  if($plans)$items=$plans;
   $filled=(bool)array_filter($items,static fn($r)=>array_filter(array_merge($r['target_qty']??[],$r['target_rev']??[]),static fn($v)=>$v!==null));
   $capacity=$filled?count($items)+1:max($spare,count($items)+1);
   $left=sellingOutCellColumn($start);$right=sellingOutCellColumn($last);
@@ -115,7 +119,7 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
  }
  foreach(locateSellingOutMonthlyTables($target,true) as $gb=>$layout)sellingOutInputValidation($target,$layout['start'],$layout['first'],$layout['last'],true,(string)$gb);
  $target->getSheetView()->setZoomScale(75);$target->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
- $target->freezePane('E8');$target->getDefaultRowDimension()->setRowHeight(24);
+ $target->freezePane('A8');$target->getDefaultRowDimension()->setRowHeight(24);
  $recap=$book->getSheetByName('REKAP');$recap->setShowGridlines(false);$recap->setCellValue('A1','REKAP SELLING OUT '.$year);$recap->mergeCells('A1:AB1');$r=4;
  foreach(['REALISASI','TARGET'] as $view){$recap->setCellValue('A'.$r,$view);$recap->mergeCells('A'.$r.':AB'.$r);sellingOutFrame($recap,'A'.$r.':AB'.($r+2),true);$recap->setCellValue('A'.($r+1),'KELOMPOK');$recap->setCellValue('B'.($r+1),'KATEGORI');
   foreach($months as $m=>$month){$c=3+$m*2;$recap->setCellValue([$c,$r+1],$month);$recap->mergeCells(sellingOutCellColumn($c).($r+1).':'.sellingOutCellColumn($c+1).($r+1));$recap->setCellValue([$c,$r+2],'UNIT');$recap->setCellValue([$c+1,$r+2],'REVENUE');}$r+=3;

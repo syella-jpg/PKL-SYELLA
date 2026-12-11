@@ -147,7 +147,7 @@ try {
         return;
     }
 
-    $rebuildFromHistory = in_array($section,['TARGET REVENUE','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In'],true) && (substr($period,5,2) !== '01' || in_array($section,['TARGET UNIT SELL OUT','BOD KX Sell In','BIAYA','ETHICAL'],true));
+    $rebuildFromHistory = in_array($section,['TARGET REVENUE','BIAYA','UNIT & Revenue','REVENUE VERSI EDP MNJ','TARGET UNIT SELL OUT','ETHICAL','BOD KX Sell In'],true) && (substr($period,5,2) !== '01' || in_array($section,['TARGET UNIT SELL OUT','BOD KX Sell In','BIAYA','ETHICAL','UNIT & Revenue','REVENUE VERSI EDP MNJ'],true));
     $book = $rebuildFromHistory ? null : buildReportInputTemplate($section, $period);
     if ($section === 'NEAR ED') {
         require_once __DIR__.'/../includes/near_ed_input_store.php';
@@ -161,7 +161,7 @@ try {
         }
     }
 
-    // Every deferred workbook must enter the history builder, including BIAYA in January.
+    // Always restore Selling Out and BIAYA history, including January downloads.
     if ($rebuildFromHistory || $rawData || $section === 'MTM' || ($section === 'IB' && substr($period,5,2) !== '01')) {
         require_once __DIR__.'/../includes/database.php';
         $conn = openReportConnection();

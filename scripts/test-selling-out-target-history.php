@@ -35,7 +35,7 @@ $db->snapshot('2026-01',[targetFixture('1',12)]);$totals=sellingOutCombinedTarge
 $db2=new SellingOutFakeDatabase();$months=['januari','februari','maret','april','mei','juni','juli','agustus','september','oktober','november','desember'];
 foreach(['Kategori A'=>100,'Kategori B'=>200,'Kategori C'=>300,'Kategori D'=>40,'Existing'=>600,'New Product'=>40,'Non Target'=>99] as $label=>$value)$db2->revenue[]=['product'=>'2026 | GB 1 | '.$label]+array_fill_keys($months,$value);
 $db2->units=[['product'=>'gb1','kind'=>'existing','month'=>1,'units'=>60],['product'=>'ethical','kind'=>'new','month'=>1,'units'=>2],['product'=>'ib','kind'=>'new','month'=>1,'units'=>999]];
-$db2->ethical=[['kind'=>'existing','month'=>1,'hna_target'=>70],['kind'=>'new','month'=>1,'hna_target'=>8]];
+$db2->ethical=[['kind'=>'existing','month'=>1,'unit_target'=>60,'hna_target'=>70],['kind'=>'new','month'=>1,'unit_target'=>2,'hna_target'=>8]];
 $legacy=loadSellingOutTargetBaseline($db2,2026);$totals=sellingOutCombinedTargetTotals($legacy);
 targetCheck($totals[1]['rev']['existing'][0]===600.0&&$totals[1]['rev']['new'][0]===40.0,'Legacy category totals do not double-count existing/new summaries');
 targetCheck($totals[1]['rev']['nonTarget'][0]===99.0&&$totals[1]['rev']['total'][0]===640.0,'Legacy non-target stays outside Existing/NP total');
@@ -45,6 +45,43 @@ $db2->snapshot('2026-02',[targetFixture('1',1)]);$totals=sellingOutCombinedTarge
 $codes=overlaySellingOutRevenueMonthlyCodes(['existing1'=>[999],'existing3'=>[77]],[targetFixture('1',2)]);targetCheck($codes['existing1'][0]===20.0&&$codes['gb1'][0]===20.0&&$codes['existing3']===[77],'Server report target codes use combined source and retain other groups');
 $cleared=mergeSellingOutTargetHistory([targetFixture('1',5)],[['__kind'=>'selling_out_target_group','gb'=>'1','target_schema'=>'SELLING_OUT_V3']]);targetCheck($cleared[0]['target_qty'][0]===null&&$cleared[0]['qty'][0]===1.0,'Removed annual target cleared from old actual history');
 $merged=mergeSellingOutTargetHistory([targetFixture('1',5)],[targetFixture('1',9)]);targetCheck(count($merged)===1&&$merged[0]['target_qty'][0]===9&&$merged[0]['qty'][0]===1.0,'Merging annual targets retains actuals without duplicates');
+// ETHICAL master wins over stale V3 copies; non-Ethical plans and actuals remain intact.
+$sync=new SellingOutFakeDatabase();$oldEthical=targetFixture('ET',999);$oldGb=targetFixture('2',5);
+$sync->snapshot('2026-04',[$oldEthical,$oldGb]);
+$sync->ethical=[
+ ['kind'=>'existing','month'=>1,'unit_target'=>10,'hna_target'=>1000],
+ ['kind'=>'new','month'=>1,'unit_target'=>2,'hna_target'=>300],
+ ['kind'=>'existing','month'=>2,'unit_target'=>0,'hna_target'=>0],
+ ['kind'=>'new','month'=>2,'unit_target'=>null,'hna_target'=>null]
+];
+$authoritative=loadSellingOutTargetBaseline($sync,2026);$totals=sellingOutCombinedTargetTotals($authoritative);
+targetCheck($totals['ET']['qty']['existing'][0]===10.0&&$totals['ET']['rev']['new'][0]===300.0,'ETHICAL UNIT/HNA replace copied V3 target');
+targetCheck($totals['ET']['qty']['existing'][1]===0.0&&$totals['ET']['qty']['new'][1]===null,'Source zero and blank preserved');
+targetCheck($totals[2]['qty']['total'][0]===5.0,'Other GB target unchanged');
+$incoming=applySellingOutEthicalMasterTargets([$oldEthical,$oldGb],$authoritative);
+targetCheck($incoming[0]['qty']===$oldEthical['qty']&&$incoming[0]['rev']===$oldEthical['rev'],'Ethical Selling Out actuals unchanged');
+require_once __DIR__.'/../includes/raw_actual_period.php';
+assertRawTargetPeriod('2026-04',sellingOutTargetPeriodValues($authoritative),sellingOutTargetPeriodValues($incoming));
+$sync->ethical[0]['unit_target']=12;$sync->ethical[0]['hna_target']=1200;
+$updated=loadSellingOutCombinedTargets($sync,2026);$totals=sellingOutCombinedTargetTotals($updated);
+targetCheck($totals['ET']['qty']['existing'][0]===12.0&&$totals['ET']['rev']['existing'][0]===1200.0,'Next read reflects new ETHICAL upload without Selling Out reupload');
+$unit=overlaySellingOutUnitTargets([],$updated,2026);$revenue=overlaySellingOutRevenueTargets([],$updated);
+$ethical=overlaySellingOutEthicalTargets([['year'=>2026,'actual'=>[77]]],$updated,2026);
+targetCheck($ethical[0]['hnaExisting'][0]===1200.0&&$ethical[0]['actual']===[77],'Report ETHICAL HNA agrees and actual preserved');
+$unitMatch=array_values(array_filter($unit,fn($r)=>$r['product']==='ethical'&&$r['kind']==='existing'&&$r['month']===1));
+$revMatch=array_values(array_filter($revenue,fn($r)=>$r['code']==='ethicalExisting'));
+targetCheck($unitMatch[0]['units']===12.0&&$revMatch[0]['months'][0]===1200.0,'UNIT and REVENUE report targets synchronized');
+require_once __DIR__.'/../vendor/autoload.php';
+$book=buildSellingOutMonthlyTemplate('2026-04',$updated,null,1);
+$layout=locateSellingOutMonthlyTables($book->getSheetByName('TARGET'),true)['ET'];$sheet=$book->getSheetByName('TARGET');
+$matched=false;
+for($r=$layout['first'];$r<=$layout['last'];$r++)if($sheet->getCell([$layout['start']+2,$r])->getValue()==='TARGET ETHICAL — EXISTING'){
+ targetCheck($sheet->getCell([$layout['start']+4,$r])->getValue()===12.0&&$sheet->getCell([$layout['start']+5,$r])->getValue()===1200.0,'Downloaded TARGET cells contain source UNIT/HNA');$matched=true;
+}
+targetCheck($matched,'Source target visible in TARGET Ethical block');
+$book->disconnectWorksheets();
+$sync->ethical=[];targetCheck(sellingOutCombinedTargetTotals(loadSellingOutCombinedTargets($sync,2026))['ET']['qty']['existing'][0]===999.0,'Without ETHICAL source retain V3 fallback');
+echo "PASS ETHICAL master sync: stale combined copies replaced, source changes/zero/blanks, actual and other GB isolation, locked-month validation, downloaded TARGET and report parity. Fake queries only.\n";
 echo "PASS combined Selling Out target history: year/GB isolation, explicit clears, V2 compatibility, legacy target migration, no duplicate subtotals and Ethical HNA. Fake queries only.\n";
 
 // A GB's first combined upload must save its target without hiding other GB legacy actuals.

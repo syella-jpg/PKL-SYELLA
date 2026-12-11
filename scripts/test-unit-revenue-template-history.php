@@ -65,7 +65,7 @@ foreach(['2026-01','2027-01','2027-02'] as $period){
 checkUnitRevenueHistory(selectUnitRevenueHistoryPeriod('2026-12',['2025-12','2026-09','2026-11','2027-01'])==='2026-11','Latest earlier snapshot selected within requested year');
 checkUnitRevenueHistory(selectUnitRevenueHistoryPeriod('2026-10',['2026-11','2026-12'])==='2026-11','Earliest later snapshot selected if no prior upload');
 checkUnitRevenueHistory(selectUnitRevenueHistoryPeriod('2026-10',['2026-09','2026-11'])==='2026-09','Earlier snapshot preferred over later upload');
-checkUnitRevenueHistory(selectUnitRevenueHistoryPeriod('2027-02',['2026-11'])===null&&selectUnitRevenueHistoryPeriod('2026-01',['2026-01','2026-11'])===null,'No cross-year or January history');
+checkUnitRevenueHistory(selectUnitRevenueHistoryPeriod('2027-02',['2026-11'])===null&&selectUnitRevenueHistoryPeriod('2026-01',['2026-01','2026-11'])==='2026-01','Year isolation and exact January history');
 checkUnitRevenueHistory(selectUnitRevenueHistorySource('2026-12',['2026-09'],['2026-11'])===['source_period'=>'2026-11','snapshot'=>false],'Later legacy upload supersedes earlier compact snapshot');
 checkUnitRevenueHistory(selectUnitRevenueHistorySource('2026-10',['2026-09'],['2026-11'])===['source_period'=>'2026-09','snapshot'=>true],'Earlier selected month still prefers preceding compact snapshot');
 checkUnitRevenueHistory(selectUnitRevenueHistorySource('2026-10',['2026-12'],['2026-11'])===['source_period'=>'2026-11','snapshot'=>false],'Earliest later period is selected across both formats');
