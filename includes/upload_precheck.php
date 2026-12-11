@@ -53,7 +53,7 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
         if(in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)){
             require_once __DIR__.'/unit_revenue_template_history.php';$history=loadUnitRevenueTemplateHistory($db,$period);$old=$history['records']??[];
             if(!isUnitRevenueInputTemplate($book)){if($old&&substr($period,5,2)!=='01')throw new InvalidArgumentException('UPLOAD DITOLAK! Gunakan template UNIT & Revenue terbaru untuk memeriksa periode terkunci.');return;}
-            $new=parseUnitRevenueInputTemplate($book,$period);if(reportIsPharma()){$new=reportPharmaRows($new,'gb',true);$old=reportPharmaRows($old,'gb');}assertRawActualPeriod($period,unitRevenueActualPeriodValues($old),unitRevenueActualPeriodValues($new));return;
+            $new=parseUnitRevenueInputTemplate($book,$period);if(reportIsPharma()){$new=reportPharmaRows($new,'gb',true);$old=reportPharmaRows($old,'gb');}assertRawActualPeriod($period,unitRevenueActualPeriodValues($old),unitRevenueActualPeriodValues($new));if($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V3'){require_once __DIR__.'/selling_out_combined_targets.php';$targets=loadSellingOutTargetBaseline($db,$year);if(reportIsPharma())$targets=reportPharmaRows($targets,'gb');assertRawTargetPeriod($period,sellingOutTargetPeriodValues($targets),sellingOutTargetPeriodValues($new));}return;
         }
         if($section==='BOD KX Sell In'){
             require_once __DIR__.'/bod_kx_sell_in_input_store.php';require_once __DIR__.'/bod_kx_sell_in_monthly.php';require_once __DIR__.'/bod_kx_sell_in_rod_input.php';require_once __DIR__.'/bod_kx_sell_in_targets.php';

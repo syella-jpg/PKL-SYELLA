@@ -4,6 +4,20 @@ require_once __DIR__.'/template_password.php';
 function protectRawTemplate(\PhpOffice\PhpSpreadsheet\Spreadsheet $book, string $period, string $section = ''): void
 {
     if (!preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/D', $period)) throw new InvalidArgumentException('Periode template tidak valid.');
+    if(in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)&&$book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V3'){
+        require_once __DIR__.'/unit_revenue_input_template.php';
+        $selected=(int)substr($period,5,2);$january=$selected===1;
+        // All cells share workbook styles; lock each style once instead of scanning spare rows.
+        foreach($book->getCellXfCollection() as $style)$style->getProtection()->setLocked('protected');
+        foreach($book->getAllSheets() as $sheet){
+            $name=$sheet->getTitle();
+            $month=array_search($name,sellingOutMonthlyNames(),true);
+            $editable=$name==='TARGET'?$january:($month!==false&&$month+1===$selected);
+            if($editable){foreach(locateSellingOutMonthlyTables($sheet,$name==='TARGET') as $layout){if($layout['last']<$layout['first'])continue;$left=sellingOutCellColumn($layout['start']);$right=sellingOutCellColumn($layout['start']+($name==='TARGET'?27:5));$sheet->getStyle($left.$layout['first'].':'.$right.$layout['last'])->getProtection()->setLocked('unprotected');}}
+            $sheet->getProtection()->setPassword(rawTemplatePassword())->setSheet(true)->setInsertRows(!$editable)->setDeleteRows(!$editable);
+        }
+        return;
+    }
     if ($section === 'NEAR ED') {
         foreach ($book->getAllSheets() as $sheet) {
             $locked=in_array(strtoupper($sheet->getTitle()),['NEAR ED','TOP 10 NEAR ED','PETUNJUK'],true);
@@ -140,7 +154,8 @@ function addRawTemplateInstructions(\PhpOffice\PhpSpreadsheet\Spreadsheet $book)
     $sheet=$book->getSheetByName('PETUNJUK');
     if($sheet)$book->removeSheetByIndex($book->getIndex($sheet));
     $sheet=new \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet($book,'PETUNJUK');
-    $book->addSheet($sheet,0);
+    $monthly=$book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V3';
+    $book->addSheet($sheet,$monthly?$book->getSheetCount()-1:0);
     foreach(rawTemplateInstructions() as $i=>$text){$row=$i+1;$sheet->setCellValue('A'.$row,$text);$sheet->getRowDimension($row)->setRowHeight($i===0?30:64);}
     $sheet->getColumnDimension('A')->setWidth(110);
     $sheet->getStyle('A1:A5')->getFont()->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('FFC00000'))->setSize(12);

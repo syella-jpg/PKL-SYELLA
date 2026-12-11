@@ -255,6 +255,8 @@ $loadTargetMonthlyByCode = static function (mysqli $connection, int $targetYear,
     } elseif ($finalRows) {
         $monthlyByCode = $finalRows;
     }
+    require_once __DIR__.'/../includes/selling_out_combined_targets.php';
+    $monthlyByCode=overlaySellingOutRevenueMonthlyCodes($monthlyByCode,loadSellingOutCombinedTargets($connection,$targetYear));
     for ($gb = 1; $gb <= 6; $gb++) {
         $existing = $monthlyByCode['existing' . $gb] ?? null;
         $new = $monthlyByCode['new' . $gb] ?? null;

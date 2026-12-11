@@ -156,9 +156,7 @@
         <option value="MTM"></option>
         <option value="MNJ"></option>
         <option value="UNIT & Revenue"></option>
-        <option value="TARGET UNIT SELL OUT"></option>
         <option value="BIAYA"></option>
-        <option value="TARGET REVENUE"></option>
         <option value="DAFTAR"></option>
         <option value="LAUNCH"></option>
         <option value="SERVICE LEVEL"></option>
@@ -242,7 +240,7 @@
 </script>
 <script src="upload-notice.js?v=20261124"></script>
 <script src="upload-access.js?v=cost-saving-20261201"></script>
-<script src="file-detection.js?v=cost-saving-20261201"></script>
+<script src="file-detection.js?v=monthly-v3-cost-saving-20261201"></script>
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
@@ -355,7 +353,7 @@
     const validPeriod = /^20\d{2}-(0[1-9]|1[0-2])$/.test(period);
     $("downloadTemplate").textContent = ["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? "Unduh Template ODS" : "Unduh Template Excel";
     if (section === "BOD MNJ") $("downloadTemplate").textContent = "Unduh Raw Data Bulanan";
-    $("templateDescription").textContent = section === "BOD MNJ" ? "Isi data secara kumulatif. Hasil unduhan ditampilkan sebagai breakdown per bulan." : "Silahkan unduh template";
+    $("templateDescription").textContent = section === "BOD MNJ" ? "Isi data secara kumulatif. Hasil unduhan ditampilkan sebagai breakdown per bulan." : ["UNIT & Revenue", "REVENUE VERSI EDP MNJ"].includes(section) ? "Isi realisasi bulanan di sheet Januari–Desember. Target UNIT dan REVENUE ada di sheet TARGET." : "Silahkan unduh template";
     $("templateHelp").hidden = !visible;
     $("downloadTemplate").disabled = busy || !validPeriod;
     if (!visible) return;
@@ -492,6 +490,7 @@
   async function processTargetRevenue(file) {
     if (!window.XLSX) throw new Error("Komponen pembaca spreadsheet gagal dimuat.");
     const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    if (/^KONIMEX_UNIT_REVENUE_V[1-3]$/.test(String(workbook.Sheets._TEMPLATE?.A1?.v || ""))) return null;
     const rows = [];
     let sourceYear = null;
     const monthNames = ["JANUARI", "FEBRUARI", "MARET", "APRIL", "MEI", "JUNI", "JULI", "AGUSTUS", "SEPTEMBER", "OKTOBER", "NOVEMBER", "DESEMBER"];

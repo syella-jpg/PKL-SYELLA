@@ -913,6 +913,12 @@ try {
             $oldRecords=$oldHistory['records']??[];
             if(reportIsPharma())$oldRecords=array_values(array_filter($oldRecords,static fn($r)=>in_array(reportGb($r['gb']??''),reportInputGbs(),true)));
             assertRawActualPeriod($period,unitRevenueActualPeriodValues($oldRecords),unitRevenueActualPeriodValues($unitRevenueTemplateRecords));
+            if($spreadsheet->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V3'){
+                require_once __DIR__.'/../includes/selling_out_combined_targets.php';
+                $targetBaseline=loadSellingOutTargetBaseline($conn,(int)substr($period,0,4));
+                if(reportIsPharma())$targetBaseline=reportPharmaRows($targetBaseline,'gb');
+                assertRawTargetPeriod($period,sellingOutTargetPeriodValues($targetBaseline),sellingOutTargetPeriodValues($unitRevenueTemplateRecords));
+            }
             $spreadsheet->disconnectWorksheets();
             $spreadsheet = normalizeUnitRevenueInputTemplate($unitRevenueTemplateRecords);
         }elseif(reportIsPharma())throw new InvalidArgumentException('Akun pharma harus memakai template UNIT & Revenue sesuai GB akun ini.');

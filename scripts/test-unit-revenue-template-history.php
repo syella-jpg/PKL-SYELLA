@@ -1,4 +1,5 @@
 <?php
+// Legacy V2 grouped-layout regression; V3 monthly layout is tested separately.
 // Synthetic records only; this test never connects to a database or reads raw files.
 require dirname(__DIR__).'/vendor/autoload.php';
 require dirname(__DIR__).'/includes/unit_revenue_template_history.php';
@@ -21,7 +22,7 @@ for($i=0;$i<212;$i++)$records[]=[
     'rev'=>[100,0,null,40,50,60,70,80,90,100,110,null],
 ];
 $history=['source_period'=>'2026-11','records'=>$records];
-$book=buildUnitRevenueTemplateWithHistory('2026-12',$history);
+$book=buildUnitRevenueGroupedTemplateWithHistory('2026-12',$history);
 $unit=$book->getSheetByName('UNIT');$revenue=$book->getSheetByName('REVENUE');
 checkUnitRevenueHistory($unit->getCell('B7')->getValue()==='000001','Product code retains leading zeroes');
 checkUnitRevenueHistory($unit->getCell('C7')->getValue()==='0000','Principal code retains leading zeroes');
@@ -45,12 +46,12 @@ try{
     $loaded->disconnectWorksheets();
 }finally{unlink($path);}
 $book->disconnectWorksheets();
-$oct=buildUnitRevenueTemplateWithHistory('2026-10',$history);
+$oct=buildUnitRevenueGroupedTemplateWithHistory('2026-10',$history);
 checkUnitRevenueHistory($oct->getSheetByName('UNIT')->getCell('O7')->getValue()===10.0,'October uses October content from earliest later upload');
 foreach(['UNIT','REVENUE'] as $name)checkUnitRevenueHistory($oct->getSheetByName($name)->getCell('P7')->getValue()===null&&$oct->getSheetByName($name)->getCell('Q7')->getValue()===null,'Later snapshot does not expose November or December in October');
 $oct->disconnectWorksheets();
 foreach(['2026-01','2027-01','2027-02'] as $period){
-    $blank=buildUnitRevenueTemplateWithHistory($period,$history);
+    $blank=buildUnitRevenueGroupedTemplateWithHistory($period,$history);
     checkUnitRevenueHistory($blank->getSheetByName('UNIT')->getCell('D7')->getValue()===null&&$blank->getSheetByName('UNIT')->getCell('F7')->getValue()===null&&$blank->getSheetByName('REVENUE')->getCell('F7')->getValue()===null,'January reset and other-year isolation');
     foreach(['UNIT','REVENUE'] as $name)foreach(locateUnitRevenueGroupTables($blank->getSheetByName($name)) as $table){
         checkUnitRevenueHistory($table['last']-$table['first']+1===(substr($period,5)==='01'?50:1),'January reserves fifty product rows per table; other empty periods keep one');
@@ -88,7 +89,7 @@ rejectUnitRevenueHistory(static fn()=>unitRevenueLegacyTemplateRecords('2026-11'
 $conflicting=$oldExisting;$conflicting['rev_jan']=121;
 rejectUnitRevenueHistory(static fn()=>unitRevenueLegacyTemplateRecords('2026-11',[$oldExisting,$conflicting,$existingSubtotal],[]),'Conflicting duplicate rows must be reported without summing');
 $invalid=$history;$invalid['records'][0]['qty'][0]='not numeric';
-rejectUnitRevenueHistory(static fn()=>buildUnitRevenueTemplateWithHistory('2026-12',$invalid),'Invalid saved numeric data rejected');
+rejectUnitRevenueHistory(static fn()=>buildUnitRevenueGroupedTemplateWithHistory('2026-12',$invalid),'Invalid saved numeric data rejected');
 echo "PASS UNIT & Revenue history: mixed-format precedence, carry forward, earlier-month limit, yearly reset, linked identities, zero/blank, expanded capacity, upload roundtrip and safe legacy reconstruction\n";
 
 assert(unitRevenueLegacyCategory('KAT A')==='A');

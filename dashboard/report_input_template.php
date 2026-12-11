@@ -199,6 +199,8 @@ try {
             }
             elseif (in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)) {
                 $history=loadUnitRevenueTemplateHistory($conn,$period,$rawData);
+                require_once __DIR__.'/../includes/selling_out_combined_targets.php';
+                $history['records']=mergeSellingOutTargetHistory($history['records']??[],loadSellingOutTargetBaseline($conn,(int)substr($period,0,4)));
                 $book?->disconnectWorksheets();
                 $book=buildUnitRevenueTemplateWithHistory($period,$history,$rawData);
             } elseif ($section === 'BIAYA') {

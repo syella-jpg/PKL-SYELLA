@@ -1,10 +1,10 @@
 <?php
-/** Source metadata only: no workbook payloads, numbers, filenames or schema writes. */
+/** Read-only source availability. Combined Selling Out targets share the saved input snapshot. */
 function chartStatusCatalog(): array {
  return [
   'unit'=>['label'=>'UNIT & Revenue','tables'=>['unit_revenue_input_snapshots','UNIT','revenue_edp_mnj'],'policy'=>'latest'],
-  'target'=>['label'=>'TARGET REVENUE','tables'=>['target_revenue'],'annual'=>true],
-  'unit_target'=>['label'=>'TARGET UNIT SELL OUT','tables'=>['target unit sell out'],'annual'=>true],
+  'target'=>['label'=>'TARGET SELLING OUT','tables'=>['target_revenue'],'annual'=>true,'selling_out_metric'=>'rev'],
+  'unit_target'=>['label'=>'TARGET SELLING OUT','tables'=>['target unit sell out'],'annual'=>true,'selling_out_metric'=>'qty'],
   'ethical'=>['label'=>'ETHICAL','tables'=>['template ethical','ETHICAL'],'policy'=>'latest'],
   'ib'=>['label'=>'IB','tables'=>['revenue_ibfm'],'policy'=>'before_or_after'],
   'mtm'=>['label'=>'MTM','tables'=>['MTM'],'policy'=>'before'],
@@ -60,7 +60,7 @@ function chartStatusRows($db,string $sql,string $types,array $values): array {
  try{$q=$db->prepare($sql);$q->bind_param($types,...$values);$q->execute();try{return $q->get_result()->fetch_all(MYSQLI_ASSOC);}finally{$q->close();}}
  catch(mysqli_sql_exception $e){if((int)$e->getCode()===1146)return [];throw $e;}
 }
-/** Only identifiers and periods are inspected, never numeric cells or workbook payloads. */
+/** Legacy availability uses identifiers and periods; combined target availability checks its own fields. */
 function chartStatusGb(): ?int {return function_exists('reportRoleUser')&&preg_match('/^gb ([1-6])$/D',reportRoleUser(),$m)?(int)$m[1]:null;}
 function chartStatusGbPredicate(string $table,array $names,array $spec): ?string {
  $gb=chartStatusGb();if($gb===null)return '';
@@ -68,10 +68,19 @@ function chartStatusGbPredicate(string $table,array $names,array $spec): ?string
  if(in_array('gb',$names,true))return " AND gb IN ('".$gb."','GB ".$gb."')";
  if($table==='target_revenue'&&in_array('product',$names,true))return " AND product LIKE '% | GB ".$gb." | %'";
  if(in_array('product',$names,true))return " AND LOWER(TRIM(product)) IN ('gb".$gb."','gb ".$gb."','exist gb ".$gb."','np gb ".$gb."')";
- return in_array($spec['label']??'',['UNIT & Revenue','TARGET REVENUE','TARGET UNIT SELL OUT','BIAYA','BOD KX Sell In','TARGET BOD KX Sell In'],true)?null:'';
+ return in_array($spec['label']??'',['UNIT & Revenue','TARGET SELLING OUT','TARGET REVENUE','TARGET UNIT SELL OUT','BIAYA','BOD KX Sell In','TARGET BOD KX Sell In'],true)?null:'';
+}
+function chartStatusSellingOutTargets($db,int $year): array {
+ static $cache=[];$key=spl_object_id($db).':'.$year;
+ require_once __DIR__.'/selling_out_combined_targets.php';
+ return $cache[$key]??=sellingOutCombinedTargetTotals(loadSellingOutCombinedTargets($db,$year));
 }
 function chartStatusAvailable($db,array $spec,string $year): array {
  $periods=[];$annual=false;
+ if(isset($spec['selling_out_metric'])){
+  $totals=chartStatusSellingOutTargets($db,(int)$year);$gb=chartStatusGb();
+  foreach($totals as $group=>$metrics){if($gb!==null&&(string)$group!==(string)$gb)continue;foreach($metrics[$spec['selling_out_metric']]['total'] as $value)if($value!==null){$annual=true;break 2;}}
+ }
  if(chartStatusGb()!==null){if(($spec['label']??'')==='UNIT & Revenue')$spec['tables']=['UNIT','revenue_edp_mnj'];if(($spec['label']??'')==='BIAYA')$spec['tables']=['report_upload_files','biaya'];}
  foreach($spec['tables'] as $table){
   $columns=chartStatusRows($db,'SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?','s',[$table]);$names=array_map(static fn($r)=>strtolower((string)(array_values($r)[0]??'')),$columns);

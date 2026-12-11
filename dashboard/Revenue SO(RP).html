@@ -200,7 +200,7 @@
 <script src="download-progress.js?v=control-bar-20261204"></script>
 <script src="report-api-cache.js?v=export-scope-20261210"></script>
 <script src="assets/sheetjs/xlsx-0.20.3.full.min.js"></script>
-<script src="ratio-biaya-report.js?v=prior-history-20261208"></script>
+<script src="ratio-biaya-report.js?v=chart-report-parity-20261210"></script>
 <script src="sell-out-in-unit-report.js?v=ratios-20261102"></script>
 <script src="sell-out-in-rupiah-report.js?v=ratio-growth-20261102"></script>
 <script src="bod-kx-sell-in.js?v=annual-roles-20261208"></script>
@@ -1254,14 +1254,7 @@
     appendSellingInReportTable(workbook, selectedPeriod);
     fillSellingInReportTargets(workbook, selectedPeriod);
     appendRatioBiayaReportTable(workbook, selectedPeriod);
-    fillRatioBiayaPriorActual(workbook, selectedPeriod);
-    fillRatioBiayaCurrentActual(workbook, selectedPeriod);
-    fillRatioBiayaBudget(workbook, selectedPeriod);
-    fillRatioBiayaPriorFullYear(workbook);
-    fillRatioBiayaPriorYtd(workbook);
-    fillRatioBiayaCurrentYtd(workbook);
-    fillRatioBiayaTarget(workbook);
-    fillRatioBiayaGrowth(workbook);
+    fillRatioBiayaReport(workbook, selectedPeriod);
     appendSellOutSellInRatioTable(workbook, selectedPeriod);
     fillSellOutInRupiahSellOut(workbook);
     fillSellOutInRupiahSellIn(workbook);
@@ -1335,16 +1328,19 @@
     return workbook;
   }
   async function buildRatioBiayaChartWorkbook(period) {
-    const workbook=await buildSellingInChartWorkbook(period);
-    await replaceBodMnjTemplateSheet(workbook,period);
+    const workbook=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([]),'LAPORAN');
+    const loads=[replaceBodKxSellInSheet(workbook,period),replaceBodMnjTemplateSheet(workbook,period)];
+    if(!window.PortalAccess.pharma()){
+      const year=Number(period.slice(0,4));
+      loads.push(replaceIBTemplateSheet(workbook,period));
+      loads.push(getEthicalHjpData(year,year+1,year-1).then(data=>replaceEthicalTemplateSheet(workbook,period,data)));
+    }
+    await Promise.all(loads);
+    appendSellingInReportTable(workbook,period);
+    fillSellingInReportTargets(workbook,period);
     appendRatioBiayaReportTable(workbook,period);
-    fillRatioBiayaPriorActual(workbook,period);
-    fillRatioBiayaCurrentActual(workbook,period);
-    fillRatioBiayaBudget(workbook,period);
-    fillRatioBiayaPriorYtd(workbook);
-    fillRatioBiayaCurrentYtd(workbook);
-    fillRatioBiayaTarget(workbook);
-    fillRatioBiayaGrowth(workbook);
+    fillRatioBiayaReport(workbook,period);
     return workbook;
   }
   async function buildRatioUnitChartWorkbook(period) {

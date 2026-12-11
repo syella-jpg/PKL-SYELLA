@@ -130,4 +130,15 @@
  global.fillRatioBiayaPriorActual=(workbook,period)=>fillRatioBiayaActual(workbook,period);
  global.fillRatioBiayaBudget=(workbook,period)=>fillRatioBiayaActual(workbook,period,true,true);
  global.fillRatioBiayaCurrentActual=(workbook,period)=>fillRatioBiayaActual(workbook,period,true);
+ // Dashboard and download must fill every column in the same dependency order.
+ global.fillRatioBiayaReport=function(workbook,period){
+  global.fillRatioBiayaPriorActual(workbook,period);
+  global.fillRatioBiayaCurrentActual(workbook,period);
+  global.fillRatioBiayaBudget(workbook,period);
+  global.fillRatioBiayaPriorFullYear(workbook);
+  global.fillRatioBiayaPriorYtd(workbook);
+  global.fillRatioBiayaCurrentYtd(workbook);
+  global.fillRatioBiayaTarget(workbook);
+  global.fillRatioBiayaGrowth(workbook);
+ };
 })(window);

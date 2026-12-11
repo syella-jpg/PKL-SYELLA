@@ -13,7 +13,7 @@ function unitRevenueTemplatePeriod(string $period): array
 }
 function isUnitRevenueInputTemplate(Spreadsheet $book): bool
 {
-    return in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_REVENUE_V1','KONIMEX_UNIT_REVENUE_V2'],true);
+    return in_array($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue(),['KONIMEX_UNIT_REVENUE_V1','KONIMEX_UNIT_REVENUE_V2','KONIMEX_UNIT_REVENUE_V3'],true);
 }
 function unitRevenueInputHeaders(): array
 {
@@ -126,6 +126,7 @@ function normalizeUnitRevenueGroup($value): ?string
 }
 function parseUnitRevenueInputTemplate(Spreadsheet $book,string $period): array
 {
+    if($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V3')return parseSellingOutMonthlyTemplate($book,$period);
     if($book->getSheetByName('_TEMPLATE')?->getCell('A1')->getValue()==='KONIMEX_UNIT_REVENUE_V2')return parseUnitRevenueGroupTemplate($book,$period);
     [$year]=unitRevenueTemplatePeriod($period);
     if(!isUnitRevenueInputTemplate($book)||(int)$book->getSheetByName('_TEMPLATE')->getCell('A3')->getValue()!==$year)throw new InvalidArgumentException('Tahun template UNIT & Revenue tidak sesuai periode upload.');
@@ -190,6 +191,7 @@ function normalizeUnitRevenueInputTemplate(array $records): Spreadsheet
     $sheet->fromArray([$headers],null,'A4');$out=[];$groups=[];$manual=[];
     $sum=static fn($values)=>array_sum(array_map(static fn($v)=>(float)($v??0),$values));
     foreach($records as $record){
+        if(!empty($record['target_only'])||($record['__kind']??'')==='selling_out_target_group')continue;
         if(($record['__kind']??null)==='ethical_revenue'){$manual[$record['section']]=$record['rev'];continue;}
         $qty=array_map(static fn($v)=>(float)($v??0),$record['qty']);$rev=array_map(static fn($v)=>(float)($v??0),$record['rev']);
         $out[]=[$record['gb'],$record['product_code'],$record['principal_product_code'],$record['product_name'],$record['kategori'],...$qty,$sum($qty),...$rev,$sum($rev)];
@@ -223,8 +225,17 @@ function saveUnitRevenueTemplateSnapshot($conn,string $period,?array $records): 
         if($records===null)throw new InvalidArgumentException('Upload pharma membutuhkan rincian produk.');
         reportPharmaRows($records,'gb',true);
         $read=$conn->prepare('SELECT payload FROM unit_revenue_input_snapshots WHERE report_period=? FOR UPDATE');$read->bind_param('s',$period);$read->execute();$saved=$read->get_result()->fetch_assoc();$read->close();
-        if(!$saved)return; // Keep legacy DB reconstruction authoritative when no snapshot exists.
-        $previous=json_decode(gzdecode($saved['payload']),true,512,JSON_THROW_ON_ERROR);
+        $combined=(bool)array_filter($records,static fn($row)=>($row['target_schema']??'')==='SELLING_OUT_V3');
+        if(!$saved&&!$combined)return; // Legacy partial uploads still use DB reconstruction.
+        if($saved)$previous=json_decode(gzdecode($saved['payload']),true,512,JSON_THROW_ON_ERROR);
+        else{
+            require_once __DIR__.'/unit_revenue_template_history.php';
+            $previous=loadUnitRevenueTemplateHistory($conn,$period,true)['records'];
+        }
+        if($combined){
+            require_once __DIR__.'/selling_out_combined_targets.php';
+            $previous=mergeSellingOutTargetHistory($previous,loadSellingOutCombinedTargets($conn,(int)substr($period,0,4)));
+        }
         $records=array_merge(array_values(array_filter($previous,static fn($row)=>!in_array(reportGb($row['gb']??''),reportInputGbs(),true))),$records);
     }
     if($records===null){$q=$conn->prepare('DELETE FROM unit_revenue_input_snapshots WHERE report_period=?');$q->bind_param('s',$period);}
@@ -233,3 +244,5 @@ function saveUnitRevenueTemplateSnapshot($conn,string $period,?array $records): 
 }
 
 require_once __DIR__.'/unit_revenue_group_template.php';
+
+require_once __DIR__.'/unit_revenue_monthly_template.php';

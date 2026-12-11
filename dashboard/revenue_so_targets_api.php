@@ -105,6 +105,8 @@ try {
             $rows[] = ['code' => $code, 'months' => $months];
         }
         $stmt->close();
+        require_once __DIR__.'/../includes/selling_out_combined_targets.php';
+        $rows=overlaySellingOutRevenueTargets($rows,loadSellingOutCombinedTargets($conn,(int)$year));
         $conn->close();
         echo json_encode(['success' => true, 'data' => $rows ? ['year' => (int)$year, 'rows' => $rows] : null]);
         exit;

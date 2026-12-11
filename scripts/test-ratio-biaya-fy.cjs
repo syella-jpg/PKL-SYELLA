@@ -62,12 +62,12 @@ for(const[a,v]of Object.entries(lockedTargetRatio))assert.equal(JSON.stringify(s
 console.log('PASS target ratio Anggaran / Selling In Target FULL YEAR, simple division/percentages, total and CM blank, other columns preserved');
 
 for(const[label,current,prior]of [['FARMASI',0.3,0.2],['GB 1',0,0.2],['GB 4',0.1,0.2],['HCE',0.2,0.2],['IB',0.4,0]]){put(to(label),8,current);put(to(label),7,prior);}
-const lockedGrowth={};for(const[a,c]of Object.entries(sheet))if(!/^K\d+$/.test(a)||XLSX.utils.decode_cell(a).r<=ratio)lockedGrowth[a]=JSON.stringify(c);
+const lockedGrowth={};for(const[a,c]of Object.entries(sheet))if(!/^[KL]\d+$/.test(a)||XLSX.utils.decode_cell(a).r<=ratio)lockedGrowth[a]=JSON.stringify(c);
 context.window.fillRatioBiayaGrowth(book);
 for(const[label,expected]of [['FARMASI',0.5],['GB 1',-1],['GB 4',-0.5],['HCE',0]]){
- const r=to(label)+1,c=sheet['K'+r];assert.equal(c.f,`I${r}/H${r}-1`);assert.ok(Math.abs(c.v-expected)<1e-12);assert.equal(c.z,'0.00%');
+ const r=to(label)+1,c=sheet['L'+r];assert.equal(c.f,`I${r}/H${r}-1`);assert.ok(Math.abs(c.v-expected)<1e-12);assert.equal(c.z,'0.00%');
 }
-assert.equal(sheet['K'+(to('IB')+1)].v,'');
-for(const label of ['Total (Domestik + Export)','BIAYA CM']){const c=sheet['K'+(to(label)+1)];assert.equal(c.v,'');assert.equal(c.f,undefined);}
+assert.equal(sheet['L'+(to('IB')+1)].v,'');
+for(const label of ['Total (Domestik + Export)','BIAYA CM']){const c=sheet['L'+(to(label)+1)];assert.equal(c.v,'');assert.equal(c.f,undefined);}
 for(const[a,v]of Object.entries(lockedGrowth))assert.equal(JSON.stringify(sheet[a]),v,a);
 console.log('PASS Ratio Growth current YTD / prior YTD - 1, simple formulas/percentages, positive/negative/zero, special rows blank and all other cells preserved');

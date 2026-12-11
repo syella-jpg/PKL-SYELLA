@@ -158,7 +158,7 @@ function unitRevenueLegacyTemplateRecords(string $sourcePeriod,array $revenueRow
     return array_values($combined);
 }
 
-function buildUnitRevenueTemplateWithHistory(string $period,array $history,bool $rawData=false): \PhpOffice\PhpSpreadsheet\Spreadsheet
+function buildUnitRevenueGroupedTemplateWithHistory(string $period,array $history,bool $rawData=false): \PhpOffice\PhpSpreadsheet\Spreadsheet
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);$source=$history['source_period']??null;$records=$history['records']??[];
     if(reportIsPharma())$records=reportPharmaRows($records,'gb');
@@ -210,4 +210,15 @@ function buildUnitRevenueTemplateWithHistory(string $period,array $history,bool 
     }
     $book->getSheetByName('_TEMPLATE')->setCellValue('A6',$source);
     return $book;
+}
+
+/** New downloads use monthly sheets; V1/V2 readers and normalized database rows remain compatible. */
+function buildUnitRevenueTemplateWithHistory(string $period,array $history,bool $rawData=false): \PhpOffice\PhpSpreadsheet\Spreadsheet {
+ [$year,$month]=unitRevenueTemplatePeriod($period);$source=$history['source_period']??null;$records=$history['records']??[];
+ if(reportIsPharma())$records=reportPharmaRows($records,'gb');
+ if(($month===1&&!$rawData)||!is_string($source)||!preg_match('/^'.$year.'-(0[1-9]|1[0-2])$/D',$source)){
+  $targets=[];foreach($records as $r)if(($r['target_schema']??'')==='SELLING_OUT_V3'){$r['qty']=array_fill(0,12,null);$r['rev']=array_fill(0,12,null);$r['target_only']=true;$targets[]=$r;}
+  return buildSellingOutMonthlyTemplate($period,$targets);
+ }
+ return buildSellingOutMonthlyTemplate($period,$records,$source);
 }

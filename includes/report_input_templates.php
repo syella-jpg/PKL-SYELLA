@@ -44,7 +44,7 @@ function buildReportInputTemplate(string $section, string $period): Spreadsheet
     }
     if (in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)) {
         require_once __DIR__.'/unit_revenue_input_template.php';
-        return buildUnitRevenueInputTemplate($period);
+        return buildSellingOutMonthlyTemplate($period);
     }
     if ($section === 'BIAYA') {
         require_once __DIR__.'/biaya_input_template.php';

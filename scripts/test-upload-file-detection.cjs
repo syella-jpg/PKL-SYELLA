@@ -89,3 +89,5 @@ assert.deepEqual(result.choices.map(c => c.section), ['TARGET REVENUE']);
 assert.equal(result.year,2026); assert.equal(result.month,9);
 
 result=detect(book({'GM IB':['SALES REVENUE (UNIT)']}),'target-2026.ods');assert.deepEqual(result.choices.map(c=>c.section),['TARGET UNIT SELL OUT']);
+
+result=detect(book({REKAP:[],TARGET:[],JANUARI:[],DESEMBER:[],_TEMPLATE:['KONIMEX_UNIT_REVENUE_V3','UNIT & Revenue',2026,'2026-02']}),'renamed.xlsx');assert.deepEqual(result.choices.map(c=>c.section),['UNIT & Revenue']);assert.equal(result.year,2026);assert.equal(result.month,2);

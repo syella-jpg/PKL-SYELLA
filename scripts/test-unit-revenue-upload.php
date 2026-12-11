@@ -3,6 +3,7 @@ namespace UnitRevenueUploadTest;
 // Run: php scripts/test-unit-revenue-upload.php [optional-source.xlsx]
 // Uses a connection double; never connects to or modifies a database.
 require dirname(__DIR__) . '/vendor/autoload.php';
+require_once dirname(__DIR__) . '/includes/report_access.php';
 putenv('DB_HOST');
 
 function check($condition, $message) { if (!$condition) throw new \RuntimeException($message); }

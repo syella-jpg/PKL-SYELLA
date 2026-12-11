@@ -146,6 +146,15 @@ try {
         $inputs=$conn->query('SELECT report_year,payload FROM `template ethical`');
         $data=mergeEthicalSourceActuals($data,$inputs->fetch_all(MYSQLI_ASSOC));$inputs->free();
     }catch(mysqli_sql_exception $sourceError){if($sourceError->getCode()!==1146)throw $sourceError;}
+    require_once __DIR__.'/../includes/selling_out_combined_targets.php';
+    try {
+        $years=$conn->query('SELECT DISTINCT LEFT(report_period,4) AS report_year FROM unit_revenue_input_snapshots');
+        foreach($years->fetch_all(MYSQLI_ASSOC) as $savedYear){
+            $year=(int)$savedYear['report_year'];
+            $data=overlaySellingOutEthicalTargets($data,loadSellingOutCombinedTargets($conn,$year),$year);
+        }
+        $years->free();
+    } catch(mysqli_sql_exception $sourceError){if((int)$sourceError->getCode()!==1146)throw $sourceError;}
     usort($data, static fn($a, $b) => $b['year'] <=> $a['year']);
     echo json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 } catch (Throwable $error) {

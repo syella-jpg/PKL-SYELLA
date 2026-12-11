@@ -45,7 +45,7 @@ try{
   $conn->commit();
   echo json_encode(['success'=>true,'year'=>$year,'groups'=>$products,'count'=>count($records),'input_template'=>$inputData!==null,'ethical_from_source'=>$sourceData['ethical_from_source']??false]);
  }else{
-  $q=$conn->prepare('SELECT report_year,product,kind,month,units FROM `target unit sell out` WHERE report_year=? ORDER BY product,kind,month');$q->bind_param('i',$year);$q->execute();$rows=$q->get_result()->fetch_all(MYSQLI_ASSOC);$q->close();echo json_encode(['success'=>true,'data'=>$rows]);
+  $q=$conn->prepare('SELECT report_year,product,kind,month,units FROM `target unit sell out` WHERE report_year=? ORDER BY product,kind,month');$q->bind_param('i',$year);$q->execute();$rows=$q->get_result()->fetch_all(MYSQLI_ASSOC);$q->close();require_once __DIR__.'/../includes/selling_out_combined_targets.php';$rows=overlaySellingOutUnitTargets($rows,loadSellingOutCombinedTargets($conn,$year),$year);echo json_encode(['success'=>true,'data'=>$rows]);
  }
 }catch(Throwable $e){if($conn){try{$conn->rollback();}catch(Throwable $ignored){}}error_log('TARGET UNIT SELL OUT: '.$e->getMessage());http_response_code($e instanceof InvalidArgumentException?400:500);echo json_encode(['success'=>false,'message'=>$e instanceof InvalidArgumentException?$e->getMessage():'Target UNIT SELL OUT gagal diproses. Periksa koneksi database dan log server.']);}
 finally{if($book)$book->disconnectWorksheets();if($conn)$conn->close();}

@@ -27,14 +27,14 @@ console.log('PASS Ratio Biaya matching chart dimensions, slim spaced bars, horiz
 const yearSvg=context.window.ratioBiayaChartSvg(context.window.ratioBiayaChartData(book,'HCE','2027-09').chart);
 assert.ok(yearSvg.includes('>YTD 2026</text>'));assert.ok(yearSvg.includes('>Anggaran 2027</text>'));assert.ok(yearSvg.includes('>YTD 2027</text>'));
 console.log('PASS dynamic YTD and budget year labels');
-sheet['!ref']='A1:K15';sheet.J8={t:'n',v:0.12};sheet.K8={t:'n',v:-0.025};
+sheet['!ref']='A1:L15';sheet.J8={t:'n',v:0.12};sheet.K8={t:'n',v:99};sheet.L8={t:'n',v:-0.025};
 const ratios=context.window.ratioBiayaChartData(book,'HCE','2027-09');
 assert.deepEqual(Array.from(ratios.chart.ratios),[0.12,-0.025]);
 const annotated=context.window.ratioBiayaChartSvg(ratios.chart);
 assert.ok(annotated.includes('Target Ratio Biaya 2027: 12,00%'));assert.ok(annotated.includes('Ratio Growth YTD: -2,50%'));
 const total=context.window.ratioBiayaChartSvg(context.window.ratioBiayaChartData(book,tabs[0],'2027-09').chart);
 assert.ok(total.includes('Target Ratio Biaya 2027: —'));assert.ok(total.includes('Ratio Growth YTD: —'));
-console.log('PASS target ratio and growth from report J/K, negative percentage, dynamic year, blank ratios retained');
+console.log('PASS target ratio and growth from report J/L (K is achievement), negative percentage, dynamic year, blank ratios retained');
 
 const fullAxis=context.window.ratioBiayaChartSvg({period:'2026-09',labels:['FARMASI'],series:[100000000,500000000,300000000].map(v=>({name:'Actual 2026',values:[v]}))});
 assert.ok(fullAxis.includes('500.000.000</text>'));assert.ok(!/>[^<]* jt<\/text>/.test(fullAxis));

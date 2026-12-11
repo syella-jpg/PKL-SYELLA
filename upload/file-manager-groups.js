@@ -4,7 +4,7 @@
   const map=new Map(),q=query.trim().toLocaleLowerCase();
   rows.forEach((row,index)=>{
    const base=row.section.replace(/\s*·\s*GB\s*[1-6]\s*$/i,'');
-   if(['REVENUE VERSI EDP MNJ','REVENUE VERSI EDP MNJ Target','TOP 10 NEAR ED','Revenue Konimex Selling Out','RATIO UPB'].includes(base))return;
+   if(['TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ','REVENUE VERSI EDP MNJ Target','TOP 10 NEAR ED','Revenue Konimex Selling Out','RATIO UPB'].includes(base))return;
    if(!map.has(base))map.set(base,{base,name:label(base),items:[]});
    map.get(base).items.push({...row,index,detail:row.section.slice(base.length).replace(/^\s*·\s*/,'')||'Umum'});
   });
