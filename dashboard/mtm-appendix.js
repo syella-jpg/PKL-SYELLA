@@ -98,6 +98,7 @@
  };
  global.writeMtmOds=function(workbook){
   workbook=global.scopeDivisionReport(workbook);
+  workbook=global.prepareEthicalDownloadLayout?.(workbook)||workbook;
   const X=global.XLSX,buffer=X.write(workbook,{type:'array',bookType:'ods',cellStyles:true});
   const sheet=workbook.Sheets.MTM;if(!sheet)return buffer;
   const selected=new Map(Object.entries(sheet).filter(([a,c])=>a[0]!=='!'&&(c.z==='0.0%'||c.mtmAppendixNumber&&c.z==='#,##0')&&(c.t==='n'||c.f)));
