@@ -15,6 +15,17 @@ function bodMnjInputCells(DOMElement $table): array {
  }
  unset($cells);return $rows;
 }
+/** Numeric year labels beside month headings are metadata, not monetary amounts. */
+function bodMnjMonthHeaderYearCells(DOMElement $table): array {
+ require_once __DIR__.'/raw_native_period.php';
+ $years=[];
+ foreach(bodMnjInputCells($table) as $row){
+  $months=rawNativeMonthHeaders($row);if(count(array_unique($months))<2)continue;
+  $first=min(array_keys($months));
+  foreach($row as $c=>$cell)if($c<$first&&preg_match('/^20\d{2}(?:\.0+)?$/',$cell->getAttributeNS(UPB_O,'value')))$years[spl_object_id($cell)]=$cell;
+ }
+ return $years;
+}
 /** Apply the same year scope and period labels to downloads and upload baselines. */
 function normalizeBodMnjInputDocument(DOMDocument $doc,string $period,bool $original=false): void {
  $year=(int)substr($period,0,4);$month=(int)substr($period,5,2);
@@ -43,6 +54,11 @@ function normalizeBodMnjInputDocument(DOMDocument $doc,string $period,bool $orig
    $text=preg_replace('/SUMBER\s+DATA\s+DARI\s+FINANCE\s*\/\s*BU\s+IND\b/i','SUMBER DATA DARI FINANCE',$text);
    $node->nodeValue=$text;
   }
+  foreach(bodMnjMonthHeaderYearCells($table) as $cell){
+   $cell->setAttributeNS(UPB_O,'office:value',(string)$year);
+   foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=(string)$year;
+  }
+
 }
 /** Compare inputs against the template the user actually downloads, not its legacy two-year source. */
 function assertBodMnjInputPeriod(string $period,string $before,string $after): void {
@@ -268,11 +284,22 @@ function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string
   $n=$doc->createElementNS($numberNs,'number:number');$n->setAttributeNS($numberNs,'number:decimal-places','0');$n->setAttributeNS($numberNs,'number:min-integer-digits','1');$n->setAttributeNS($numberNs,'number:grouping','true');$integer->appendChild($n);$auto->appendChild($integer);
   $plainYear=$doc->createElementNS($numberNs,'number:number-style');$plainYear->setAttributeNS($styleNs,'style:name',$stylePrefix.'Year');
   $yn=$doc->createElementNS($numberNs,'number:number');$yn->setAttributeNS($numberNs,'number:decimal-places','0');$yn->setAttributeNS($numberNs,'number:min-integer-digits','4');$yn->setAttributeNS($numberNs,'number:grouping','false');$plainYear->appendChild($yn);$auto->appendChild($plainYear);
-  $yearCells=[];$nativeRows=bodMnjInputCells($table);
+  $monthYearCells=bodMnjMonthHeaderYearCells($table);$yearCells=array_fill_keys(array_keys($monthYearCells),true);$nativeRows=bodMnjInputCells($table);
   foreach($nativeRows as $r=>$cells)foreach($cells as $c=>$header){
    if(!preg_match('/^(?:TOTAL\s+REALISASI|TARGET|TAHUN|REALISASI)$/i',trim($header->textContent)))continue;
    $candidate=$nativeRows[$r+1][$c]??null;
    if($candidate&&preg_match('/^20\d{2}(?:\.0+)?$/',$candidate->getAttributeNS(UPB_O,'value')))$yearCells[spl_object_id($candidate)]=true;
+  }
+  // Empty input cells also need a numeric style before the user enters amounts.
+  $rowIndex=1;$blankAmountCells=[];
+  foreach($table->childNodes as $row){
+   if(!$row instanceof DOMElement||$row->localName!=='table-row')continue;
+   $label=trim(isset($nativeRows[$rowIndex][2])?$nativeRows[$rowIndex][2]->textContent:'');
+   if(preg_match('/^(?:GB\s*\d|TOT|ETHICAL|EXPORT|GRAND|TARGET$|AKTUAL$|ACTUAL$|%$)/i',$label))foreach(range(3,17) as $c){
+    $cell=upbBjColumnCell($row,$c);
+    if($cell->localName==='table-cell'&&!$cell->hasAttributeNS(UPB_T,'formula')&&trim($cell->textContent)===''&&$cell->getAttributeNS(UPB_O,'value')==='')$blankAmountCells[spl_object_id($cell)]=$cell;
+   }
+   $rowIndex+=max(1,(int)$row->getAttributeNS(UPB_T,'number-rows-repeated'));
   }
   $styles=[];
   foreach($table->getElementsByTagNameNS(UPB_T,'table-row') as $row){
@@ -289,7 +316,7 @@ function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string
    $isPercent=false;foreach($row->getElementsByTagNameNS(UPB_X,'p') as $p)if(trim($p->textContent)==='%')$isPercent=true;
 
    foreach($row->getElementsByTagNameNS(UPB_T,'table-cell') as $cell){
-    if(!$cell->hasAttributeNS(UPB_T,'formula')&&!in_array($cell->getAttributeNS(UPB_O,'value-type'),['float','percentage'],true))continue;
+    if(!$cell->hasAttributeNS(UPB_T,'formula')&&!in_array($cell->getAttributeNS(UPB_O,'value-type'),['float','percentage'],true)&&!isset($blankAmountCells[spl_object_id($cell)]))continue;
     $parent=$cell->getAttributeNS(UPB_T,'style-name');$isYear=$yearHeader||isset($yearCells[spl_object_id($cell)]);$formatKind=$isYear?'Year':($isPercent?'Percent2':'Integer');$styleKey=$parent.'|'.$formatKind;
     if(!isset($styles[$styleKey])){
      $name=$stylePrefix.'PercentCell'.count($styles);$styles[$styleKey]=$name;
