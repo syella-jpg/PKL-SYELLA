@@ -30,18 +30,17 @@ function sellingOutInputStyles($sheet,int $start,int $first,int $last,int $metri
  $sheet->duplicateStyle($identity,sellingOutCellColumn($start).$first.':'.sellingOutCellColumn($start+3).$last);
  $sheet->duplicateStyle($numeric,sellingOutCellColumn($start+4).$first.':'.sellingOutCellColumn($start+3+$metrics).$last);
 }
-/** Short, descriptive subtotal names follow inserted/deleted rows without INDEX/ROWS formulas. */
+/** Find the subtotal by its label so inserted/deleted product rows remain supported. */
 function sellingOutSubtotalFormula($book,string $range,int $offset,int $column): string {
  $named=$book->getNamedRange($range);
  if(!$named)throw new RuntimeException('Subtotal Selling Out tidak ditemukan.');
  [$first,$last]=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::rangeBoundaries(str_replace('$','',$named->getRange()));
- $sheet=$named->getWorksheet();$kind=[2=>'EXISTING',1=>'NP',0=>'TOTAL'][$offset];
- $gb=substr($range,strrpos($range,'_')+1);$target=str_starts_with($range,'SO_T_');
- $metric=$column%2===1?'UNIT':'REVENUE';
- $name=$sheet->getTitle().'_'.($gb==='ET'?'ETHICAL':'GB'.$gb).'_'.$kind.($target?'_'.sellingOutMonthlyNames()[intdiv($column-5,2)]:'').'_'.$metric;
- if(!$book->getNamedRange($name))$book->addNamedRange(new \PhpOffice\PhpSpreadsheet\NamedRange($name,$sheet,'$'.sellingOutCellColumn($first[0]+$column-1).'$'.($last[1]-$offset)));
- return '='.$name;
+ $sheet="'".str_replace("'","''",$named->getWorksheet()->getTitle())."'";
+ $metric=sellingOutCellColumn($first[0]+$column-1);$label=sellingOutCellColumn($first[0]);
+ $total=[2=>'TOTAL EXISTING',1=>'TOTAL NEW PRODUCT',0=>'TOTAL'][$offset];
+ return '=INDEX('.$sheet.'!'.$metric.':'.$metric.',MATCH("'.$total.'",'.$sheet.'!'.$label.':'.$label.',0))';
 }
+
 function sellingOutMonthlyRecap($book,$sheet,int $month,array $groups): void {
  $start=count($groups)*7+1;$last=$start+3;$left=sellingOutCellColumn($start);$right=sellingOutCellColumn($last);
  $sheet->setCellValue([$start,5],'REKAP '.sellingOutMonthlyNames()[$month]);$sheet->mergeCells($left.'5:'.$right.'5');
@@ -135,7 +134,12 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
  $recap=$book->getSheetByName('REKAP');$recap->setShowGridlines(false);$recap->setCellValue('A1','REKAP SELLING OUT '.$year);$recap->mergeCells('A1:AB1');$r=4;
  foreach(['REALISASI','TARGET'] as $view){$recap->setCellValue('A'.$r,$view);$recap->mergeCells('A'.$r.':AB'.$r);sellingOutFrame($recap,'A'.$r.':AB'.($r+2),true);$recap->setCellValue('A'.($r+1),'KELOMPOK');$recap->setCellValue('B'.($r+1),'KATEGORI');
   foreach($months as $m=>$month){$c=3+$m*2;$recap->setCellValue([$c,$r+1],$month);$recap->mergeCells(sellingOutCellColumn($c).($r+1).':'.sellingOutCellColumn($c+1).($r+1));$recap->setCellValue([$c,$r+2],'UNIT');$recap->setCellValue([$c+1,$r+2],'REVENUE');}$r+=3;
-  foreach($groups as $gb)foreach(['existing'=>'Existing','new'=>'NP','total'=>'TOTAL'] as $kind=>$label){$recap->setCellValue('A'.$r,sellingOutGroupLabel($gb));$recap->setCellValue('B'.$r,$label);foreach($months as $m=>$month)foreach([0,1] as $metric){$range=$view==='TARGET'?'SO_T_'.$gb:'SO_M_'.$m.'_'.$gb;$offset=['existing'=>2,'new'=>1,'total'=>0][$kind];$col=$view==='TARGET'?5+$m*2+$metric:5+$metric;$recap->setCellValue([3+$m*2+$metric,$r],sellingOutSubtotalFormula($book,$range,$offset,$col));}sellingOutFrame($recap,'A'.$r.':Z'.$r);$r++;}$r+=3;
+  foreach($groups as $gb)foreach(['existing'=>'Existing','new'=>'NP','total'=>'TOTAL'] as $kind=>$label){$recap->setCellValue('A'.$r,sellingOutGroupLabel($gb));$recap->setCellValue('B'.$r,$label);foreach($months as $m=>$month)foreach([0,1] as $metric){$range=$view==='TARGET'?'SO_T_'.$gb:'SO_M_'.$m.'_'.$gb;$offset=['existing'=>2,'new'=>1,'total'=>0][$kind];$col=$view==='TARGET'?5+$m*2+$metric:5+$metric;if($view==='REALISASI'){
+    $groupIndex=array_search($gb,$groups,true);$summaryRow=7+$groupIndex*3+['existing'=>0,'new'=>1,'total'=>2][$kind];
+    $summaryColumn=sellingOutCellColumn(count($groups)*7+3+$metric);
+    $formula="='".str_replace("'","''",$month)."'!".$summaryColumn.$summaryRow;
+   }else{$formula=sellingOutSubtotalFormula($book,$range,$offset,$col);}
+   $recap->setCellValue([3+$m*2+$metric,$r],$formula);}sellingOutFrame($recap,'A'.$r.':Z'.$r);$r++;}$r+=3;
  }
  $recap->getColumnDimension('A')->setWidth(18);$recap->getColumnDimension('B')->setWidth(18);for($c=3;$c<=26;$c++)$recap->getColumnDimension(sellingOutCellColumn($c))->setWidth(18);$recap->getStyle('C7:Z'.$r)->getNumberFormat()->setFormatCode('#,##0;[Red](#,##0);0');$recap->freezePane('C7');
  foreach($book->getAllSheets() as $visible){$visible->getStyle('A1')->getFont()->setBold(true)->setSize(18)->getColor()->setARGB('FF29354A');$visible->getRowDimension(1)->setRowHeight(32);}
