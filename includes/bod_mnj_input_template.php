@@ -78,6 +78,8 @@ function assertBodMnjInputPeriod(string $period,string $before,string $after): v
    if($targetHeaders&&!$hasValues){$annual=$targetHeaders;$annualHeaderRow=$r;continue;}
    $label='';$first=$monthly?min(array_keys($monthly)):PHP_INT_MAX;
    foreach($row as $c=>$cell)if($c<$first&&!$cell->hasAttributeNS(UPB_O,'value')&&!$cell->hasAttributeNS(UPB_T,'formula'))$label.=' '.trim($cell->textContent);
+   // Achievement percentages are derived from target/actual, never independent inputs.
+   if(trim($label)==='%'||preg_match('/^(?:TOT(?:AL)? FARMASI|TOTAL SALES(?: LOKAL)?|GRAND TOTAL)$/i',trim($label)))continue;
    $targetRow=(bool)preg_match('/\b(?:TARGET|BUDGET|ANGGARAN|ROD)\b/i',$label);
    foreach($row as $c=>$cell){
     $target=isset($annual[$c])||($targetRow&&isset($monthly[$c]));
@@ -145,12 +147,78 @@ function updateBodMnjNativeYtd(DOMDocument $doc,DOMElement $table,int $month): v
   $dest->appendChild($doc->createElementNS(UPB_X,'text:p',$percent?number_format($value*100,2,'.',',').'%':($count?number_format($value,0,'.',','):'')));
  }
 }
+/** Identify a detail row by its table and label, independent of inserted spacer rows. */
+function bodMnjDetailRowKeys(DOMElement $table): array {
+ $section='';$keys=[];
+ foreach(bodMnjInputCells($table) as $r=>$row){
+  $text=strtoupper(trim(preg_replace('/\s+/u',' ',implode(' ',array_map(static fn($cell)=>$cell->textContent,$row)))));
+  if(preg_match('/BIAYA\s+NON\s+PRODUCT/',$text))$section='NON_PRODUCT';
+  elseif(preg_match('/BIAYA\s+PROMOSI\s+MNJ/',$text))$section='PROMOSI';
+  elseif(preg_match('/SALES\s+MNJ\s+TH/',$text))$section='SALES';
+  $label=strtoupper(trim(preg_replace('/\s+/u',' ',$row[2]->textContent??'')));
+  if($section!==''&&preg_match('/^(?:GB\s*[1-6]\b|ETHICAL\b|EXPORT\b|TARGET$|AKTUAL$|ACTUAL$|%$)/',$label)){
+   if(preg_match('/^GB\s*([1-6])\b/',$label,$match))$label='GB '.$match[1];
+   elseif(str_starts_with($label,'EXPORT'))$label='EXPORT';
+   $keys[$r]=$section.'|'.$label;
+  }
+ }
+ return $keys;
+}
+/** Rebuild the three requested subtotals from their source rows, retaining visible formulas. */
+function applyBodMnjSalesSubtotalFormulas(DOMElement $table): void {
+ $cells=bodMnjInputCells($table);$nodes=[];$index=1;
+ foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$nodes[$index]=$node;$index+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+ $parts=[];$active=false;
+ foreach($cells as $r=>$row){
+  $heading=implode(' ',array_map(static fn($cell)=>$cell->textContent,$row));
+  if(preg_match('/SALES\s+MNJ\s+TH|BIAYA\s+PROMOSI\s+MNJ/i',$heading)){$active=true;$parts=[];continue;}
+  if(preg_match('/BIAYA\s+NON\s+PRODUCT/i',$heading)){$active=false;continue;}
+  if(!$active)continue;
+  $label=strtoupper(trim(preg_replace('/\s+/u',' ',$row[2]->textContent??'')));
+  if(preg_match('/^GB\s*([1-6])\b/',$label,$match))$parts['GB'.$match[1]]=$r;
+  elseif($label==='ETHICAL')$parts['ETHICAL']=$r;
+  elseif(str_starts_with($label,'EXPORT'))$parts['EXPORT']=$r;
+  $sources=null;$key=null;
+  if($label==='TOT FARMASI'||$label==='TOTAL FARMASI'){$sources=['GB1','GB2','GB3','GB4'];$key='FARMASI';}
+  elseif(preg_match('/^TOTAL SALES(?: LOKAL)?$/',$label)){$sources=['FARMASI','GB5','GB6','ETHICAL'];$key='SALES';}
+  elseif($label==='GRAND TOTAL'){$sources=['SALES','EXPORT'];$key='GRAND';}
+  if($sources===null||array_diff($sources,array_keys($parts)))continue;
+  foreach(range(3,17) as $c){
+   $column=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);$refs=[];$sum=0.0;
+   foreach($sources as $source){$sourceRow=$parts[$source];$refs[]='[.'.$column.$sourceRow.']';$sourceCell=$cells[$sourceRow][$c]??null;$sum+=$sourceCell?(float)$sourceCell->getAttributeNS(UPB_O,'value'):0.0;}
+   $cell=upbBjColumnCell($nodes[$r],$c);upbBjSetFormula($cell,'SUM('.implode(';',$refs).')',$sum);
+   foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($sum,0,'.',',');
+   $cells[$r][$c]=$cell;
+  }
+  $parts[$key]=$r;
+ }
+}
+/** Read numeric text from spreadsheet pastes without silently turning valid amounts into blanks. */
+function bodMnjInputAmount(?DOMElement $cell): ?float {
+ if(!$cell)return null;
+ $raw=$cell->getAttributeNS(UPB_O,'value');
+ if($raw!==''){
+  if(!is_numeric($raw)||!is_finite((float)$raw))throw new InvalidArgumentException('Angka BOD MNJ tidak valid.');
+  return (float)$raw;
+ }
+ $text=trim(str_replace(["\u{00A0}","\u{202F}"],' ',$cell->textContent));
+ if($text===''||in_array($text,['-','–','—'],true))return null;
+ if($cell->hasAttributeNS(UPB_T,'formula'))throw new InvalidArgumentException('Rumus BOD MNJ belum memiliki hasil angka. Buka file, hitung ulang, lalu simpan sebelum upload.');
+ $negative=preg_match('/^\((.*)\)$/',$text,$match);if($negative)$text=trim($match[1]);
+ if(preg_match('/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/',$text))$text=str_replace(',','',$text);
+ elseif(preg_match('/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/',$text))$text=str_replace(',','.',str_replace('.','',$text));
+ elseif(preg_match('/^[+-]?\d+,\d{1,2}$/',$text))$text=str_replace(',','.',$text);
+ if(!is_numeric($text)||!is_finite((float)$text))throw new InvalidArgumentException('Isi angka BOD MNJ tidak dapat dibaca. Gunakan angka atau format pemisah ribuan yang konsisten.');
+ return ($negative?-1:1)*(float)$text;
+}
 /** Raw-data review download shows monthly amounts; editing template stays cumulative. */
 function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previousMonthly=null,int $previousMonth=0): string {
  require_once __DIR__.'/raw_native_period.php';
- $history=[];
+ $history=[];$historyByKey=[];
  if($previousMonthly!==null){$oldDoc=rawPeriodDocument($previousMonthly);$oldTable=upbBjTables($oldDoc)['BOD MNJ']??null;if($oldTable)$history=bodMnjInputCells($oldTable);}
+ if(isset($oldTable)&&$oldTable)foreach(bodMnjDetailRowKeys($oldTable) as $row=>$key)$historyByKey[$key]=$history[$row];
  $doc=rawPeriodDocument($cumulative);$table=upbBjTables($doc)['BOD MNJ'];
+ $rowKeys=bodMnjDetailRowKeys($table);
  $existing=upbBjTables($doc)['INPUT KUMULATIF']??null;if($existing)$existing->parentNode->removeChild($existing);
  $cells=bodMnjInputCells($table);$nodes=[];$r=1;
  foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$nodes[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
@@ -166,7 +234,7 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
   $byMonth=[];foreach($active as $c=>$m)$byMonth[$m]=$c;ksort($byMonth);
   $monthlyTarget=$nonProduct&&strtoupper(trim($label))==='TARGET';
   $percent=trim($label)==='%';$values=[];
-  foreach($byMonth as $m=>$c){$cell=$row[$c]??null;$v=$cell?$cell->getAttributeNS(UPB_O,'value'):'';$values[$m]=$v!==''?(float)$v:null;}
+  foreach($byMonth as $m=>$c){$values[$m]=bodMnjInputAmount($row[$c]??null);}
   $processedTotal=0.0;$completeHistory=true;
   foreach($byMonth as $m=>$c){
    $cell=upbBjColumnCell($nodes[$r],$c);$col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
@@ -177,8 +245,8 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
    }else{
     // Current cumulative amount minus the sum of preceding monthly results.
     if($m<$previousMonth){
-     $historic=$history[$r][$c]??null;$raw=$historic?$historic->getAttributeNS(UPB_O,'value'):'';
-     if($raw!==''&&is_numeric($raw)){
+     $historic=isset($rowKeys[$r])?($historyByKey[$rowKeys[$r]][$c]??null):($history[$r][$c]??null);$raw=bodMnjInputAmount($historic);
+     if($raw!==null){
       $value=(float)$raw;$processedTotal+=$value;
       upbBjSetFormula($cell,'0',$value);$cell->removeAttributeNS(UPB_T,'formula');$monthly[$r][$m]=$value;
       foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($value,0,'.',',');
@@ -221,6 +289,7 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
     }
    }
   }finally{$book->disconnectWorksheets();}
+  applyBodMnjSalesSubtotalFormulas($table);
   $zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
  }finally{unlink($path);}
 }

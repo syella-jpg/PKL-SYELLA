@@ -24,7 +24,10 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
         // BOD MNJ stores a JSON payload, not a standalone base64 column.
         $saved=uploadPrecheckRows($db,'SELECT payload FROM `BOD MNJ` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
         if(!$saved)$saved=uploadPrecheckRows($db,'SELECT payload FROM bod_mnj_files WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
-        if($saved){$payload=json_decode($saved[0]['payload'],true,512,JSON_THROW_ON_ERROR);$encoded=$payload['base64']??null;$before=is_string($encoded)?base64_decode($encoded,true):false;if($before===false||$before==='')throw new RuntimeException('Riwayat file BOD MNJ tidak valid.');assertBodMnjInputPeriod($period,$before,file_get_contents($path));}
+        if($saved){$payload=json_decode($saved[0]['payload'],true,512,JSON_THROW_ON_ERROR);$encoded=$payload['base64']??null;$before=is_string($encoded)?base64_decode($encoded,true):false;if($before===false||$before==='')throw new RuntimeException('Riwayat file BOD MNJ tidak valid.');// The editing download retains completed months as monthly values,
+        // while the saved upload contains the selected month's cumulative input.
+        $before=loadBodMnjMonthlyDownloadOds($db,$period);
+        assertBodMnjInputPeriod($period,$before,file_get_contents($path));}
         return;
     }
     $native=['SERVICE LEVEL'=>'service_level_input','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
