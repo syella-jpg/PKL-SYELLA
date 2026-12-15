@@ -212,7 +212,7 @@ function bodMnjInputAmount(?DOMElement $cell): ?float {
  return ($negative?-1:1)*(float)$text;
 }
 /** Resolve common native formulas directly; unfamiliar formulas retain the spreadsheet fallback. */
-function bodMnjNativeFormulaValues(DOMElement $table): ?array {
+function bodMnjNativeFormulaValues(DOMElement $table,?array $requested=null): ?array {
  $cells=bodMnjInputCells($table);$memo=[];$visiting=[];
  $read=null;$expression=null;
  $reference=static function(string $address):array {
@@ -226,18 +226,18 @@ function bodMnjNativeFormulaValues(DOMElement $table): ?array {
   $formula=$cell->getAttributeNS(UPB_T,'formula');
   if($formula===''){
    $raw=$cell->getAttributeNS(UPB_O,'value');
-   if($raw===''){if(trim($cell->textContent)!=='')throw new RuntimeException('Text operand');return 0.0;}
+   if($raw==='')return trim($cell->textContent)!==''?$cell->textContent:0.0;
    if(!is_numeric($raw))throw new RuntimeException('Non-numeric operand');return (float)$raw;
   }
   $visiting[$key]=true;
   $value=$expression(preg_replace('/^(?:of:)?=/i','',$formula));
-  unset($visiting[$key]);if(!is_finite($value))throw new RuntimeException('Invalid formula value');
+  unset($visiting[$key]);if(!is_string($value)&&!is_finite($value))throw new RuntimeException('Invalid formula value');
   return $memo[$key]=$value;
  };
- $expression=function(string $text)use(&$expression,&$read,$reference):float {
+ $expression=function(string $text)use(&$expression,&$read,$reference) {
   $text=trim($text);if(is_numeric($text))return (float)$text;
   if(preg_match('/^SUM\((.*)\)$/i',$text,$m)){
-   $sum=0.0;foreach(preg_split('/[;,]/',$m[1]) as $part)$sum+=$expression($part);return $sum;
+   $sum=0.0;foreach(preg_split('/[;,]/',$m[1]) as $part){$value=$expression($part);if(!is_string($value))$sum+=$value;}return $sum;
   }
   if(preg_match('/^\[([^\]]+)\]$/',$text,$m)){
    $bounds=explode(':',$m[1]);[$r,$c]=$reference($bounds[0]);
@@ -245,15 +245,15 @@ function bodMnjNativeFormulaValues(DOMElement $table): ?array {
    if(count($bounds)!==2)throw new RuntimeException('Unsupported range');
    [$lastR,$lastC]=$reference($bounds[1]);
    if($lastR<$r||$lastC<$c||($lastR-$r+1)*($lastC-$c+1)>4096)throw new RuntimeException('Unsupported range size');
-   $sum=0.0;for($row=$r;$row<=$lastR;$row++)for($col=$c;$col<=$lastC;$col++)$sum+=$read($row,$col);return $sum;
+   $sum=0.0;for($row=$r;$row<=$lastR;$row++)for($col=$c;$col<=$lastC;$col++){$value=$read($row,$col);if(!is_string($value))$sum+=$value;}return $sum;
   }
-  if(strpos($text,'+')!==false){$sum=0.0;foreach(explode('+',$text) as $part)$sum+=$expression($part);return $sum;}
+  if(strpos($text,'+')!==false){$sum=0.0;foreach(explode('+',$text) as $part){$value=$expression($part);if(!is_numeric($value))throw new RuntimeException('Non-numeric arithmetic');$sum+=(float)$value;}return $sum;}
   if(preg_match('/^(\[[^\]]+\])\s*\/\s*(\[[^\]]+\])$/',$text,$m)){
-   $den=$expression($m[2]);if($den==0.0)throw new RuntimeException('Division by zero');return $expression($m[1])/$den;
+   $den=$expression($m[2]);$num=$expression($m[1]);if(!is_numeric($den)||!is_numeric($num)||$den==0.0)throw new RuntimeException('Invalid division');return (float)$num/(float)$den;
   }
   throw new RuntimeException('Unsupported native formula');
  };
- try{foreach($cells as $r=>$row)foreach($row as $c=>$cell)if($cell->hasAttributeNS(UPB_T,'formula'))$read($r,$c);}
+ try{foreach($cells as $r=>$row)foreach($row as $c=>$cell)if($cell->hasAttributeNS(UPB_T,'formula')&&($requested===null||isset($requested[$r.':'.$c])))$read($r,$c);}
  catch(Throwable $e){return null;}
  return $memo;
 }
@@ -266,7 +266,7 @@ function resolveBodMnjInputFormulaCaches(string $bytes,DOMDocument $doc,DOMEleme
   foreach($row as $c=>$cell)if($c>=4&&$c<=15&&$cell->hasAttributeNS(UPB_T,'formula')&&$cell->getAttributeNS(UPB_O,'value')==='')$missing[$r.':'.$c]=[$r,$c,$cell];
  }
  if(!$missing)return;
- $values=bodMnjNativeFormulaValues($table);$book=null;$path=null;
+ $values=bodMnjNativeFormulaValues($table,$missing);$book=null;$path=null;
  try{
   if($values===null){
    $path=tempnam(sys_get_temp_dir(),'bod-input-calc-');file_put_contents($path,$bytes);$zip=new ZipArchive();

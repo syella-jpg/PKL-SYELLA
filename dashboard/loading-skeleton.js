@@ -78,6 +78,76 @@
 @keyframes portal-shimmer{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.portal-loading-bar{animation:none}}
 @media(max-width:700px){.portal-loading-initial{grid-template-columns:1fr;padding:16px;gap:0}.portal-loading-side{display:none}.portal-loading-main{padding:8px}.portal-loading-cards{grid-template-columns:1fr}.portal-loading-chart{height:140px}.portal-loading-update{right:12px;bottom:12px;width:230px}}
+
+/* Revenue Selling Out: mirror its sidebar, header, six KPIs and chart workspace. */
+.portal-loading-initial.portal-loading-revenue{display:grid;grid-template-columns:226px minmax(0,1fr);gap:0;padding:0;background:#fff;overflow:auto}
+.portal-loading-revenue *{box-sizing:border-box}
+.portal-loading-revenue-side{background:#4a3bd4;min-height:100vh;padding:36px 0 24px}
+.portal-loading-revenue-side .portal-loading-bar{background-image:linear-gradient(90deg,#ffffff24 25%,#ffffff50 50%,#ffffff24 75%)}
+.portal-loading-revenue-brand{width:160px;height:32px;margin:0 0 28px 24px}
+.portal-loading-revenue-link{width:176px;height:52px;margin:0 0 18px 23px;border-radius:8px;padding:19px 28px;background:#e5e7eb}
+.portal-loading-revenue-brand+.portal-loading-revenue-link{background:#14b87c;box-shadow:0 0 0 3px #ffffff88}
+.portal-loading-revenue-link .portal-loading-bar{height:14px;width:105px;margin:0}
+.portal-loading-revenue-nav{margin-top:26px;padding:0 14px}
+.portal-loading-revenue-nav .portal-loading-bar{width:90%;height:13px;margin:18px 0 27px}
+.portal-loading-revenue-workspace{min-width:0}
+.portal-loading-revenue-head{min-height:167px;background:#9b8cff;padding:28px 32px 22px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.portal-loading-revenue-menu{width:116px;height:32px;margin:0 0 12px}
+.portal-loading-revenue-title{width:145px;height:24px;margin:0 0 22px}
+.portal-loading-revenue-heading{width:410px;max-width:100%;height:24px;margin:0}
+.portal-loading-revenue-controls{display:flex;gap:14px;padding-right:8px}
+.portal-loading-revenue-control{width:136px;height:32px;border:1px solid #d8d2f4;border-radius:10px;margin:0;background:#ffffffb3}
+.portal-loading-revenue-tabs{height:44px;background:#dcd8ff;display:grid;grid-template-columns:repeat(6,minmax(100px,1fr));gap:8px;padding:6px 14px 0;overflow:hidden}
+.portal-loading-revenue-tab{display:flex;align-items:center;justify-content:center;border-radius:6px 6px 0 0;padding:12px}
+.portal-loading-revenue-tab:first-child{background:#fff}
+.portal-loading-revenue-tab .portal-loading-bar{width:70%;height:12px;margin:0}
+.portal-loading-revenue-content{padding:10px 20px 48px}
+.portal-loading-revenue-kpis{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:14px;overflow:hidden;padding:8px 8px 22px}
+.portal-loading-revenue-kpi{min-height:125px;background:#fff;border-radius:28px;padding:18px 12px 16px;box-shadow:0 4px 8px #00000038}
+.portal-loading-revenue-kpi .portal-loading-bar{height:12px;width:90%;margin:0 0 8px}
+.portal-loading-revenue-kpi .portal-loading-bar:nth-child(2){width:65%}
+.portal-loading-revenue-kpi .portal-loading-bar:last-child{width:55%;height:25px;margin:16px 0 0}
+.portal-loading-revenue-sub{width:88px;height:18px;margin:22px 0 10px 4px;border-bottom:2px solid #4a3bd4}
+.portal-loading-revenue-chart-tools{display:flex;justify-content:flex-end;width:calc(100% - 296px);padding:0 8px;margin-bottom:10px}
+.portal-loading-revenue-chart-tools .portal-loading-bar{width:180px;height:32px;margin:0;border:1px solid #d8d2f4;border-radius:9px}
+.portal-loading-revenue-chart-row{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;padding:0 8px}
+.portal-loading-revenue-plot{min-height:360px;border-radius:28px;box-shadow:0 4px 8px #00000038;padding:30px 28px;background:#fff}
+.portal-loading-revenue-plot .portal-loading-bar{width:100%;height:1px;margin:45px 0 0}
+.portal-loading-revenue-bars{height:150px;display:flex;align-items:flex-end;justify-content:space-around;gap:16px;padding:0 35px}
+.portal-loading-revenue-bars .portal-loading-bar{width:12%;height:95px;margin:0;border-radius:5px 5px 0 0}
+.portal-loading-revenue-bars .portal-loading-bar:nth-child(2){height:65px}.portal-loading-revenue-bars .portal-loading-bar:nth-child(3){height:130px}.portal-loading-revenue-bars .portal-loading-bar:nth-child(4){height:110px}
+.portal-loading-revenue-status{align-self:start;min-height:80px;padding:18px 14px;border:1px solid #b4dfca;border-radius:12px;background:#f3fbf7}
+.portal-loading-revenue-status .portal-loading-bar{height:13px;width:80%;margin:0 0 12px}.portal-loading-revenue-status .portal-loading-bar:last-child{height:11px;width:45%;margin:0}
+@media(max-width:820px){.portal-loading-initial.portal-loading-revenue{grid-template-columns:minmax(0,1fr)}.portal-loading-revenue-side{display:none}.portal-loading-revenue-head{padding-top:52px}.portal-loading-revenue-heading{width:100%}.portal-loading-revenue-chart-row{grid-template-columns:minmax(0,1fr)}.portal-loading-revenue-chart-tools{width:100%}.portal-loading-revenue-status{grid-row:1}.portal-loading-revenue-controls{flex-wrap:wrap}}
+
+/* Match the shared responsive dashboard grid, including 0/2/3/4/6 KPI layouts. */
+.portal-loading-dashboard .portal-loading-revenue-content{container-type:inline-size;container-name:loading-dashboard;padding:16px clamp(12px,2vw,24px) 32px}
+.portal-loading-dashboard .portal-loading-revenue-head{padding-left:clamp(16px,2.5vw,32px);padding-right:44px}
+.portal-loading-dashboard .portal-loading-revenue-controls{gap:10px;padding-right:0}
+.portal-loading-dashboard .portal-loading-revenue-control:last-child{width:168px}
+.portal-loading-dashboard .portal-loading-revenue-tabs{grid-template-columns:repeat(var(--portal-loading-tab-count,6),minmax(100px,1fr))}
+.portal-loading-dashboard .portal-loading-revenue-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:14px;padding:0 0 22px;overflow:visible}
+.portal-loading-dashboard .portal-loading-dashboard-six{grid-template-columns:repeat(6,minmax(0,1fr))}
+.portal-loading-dashboard .portal-loading-revenue-kpi{min-width:0}
+.portal-loading-dashboard .portal-loading-revenue-chart-row{padding:0}
+.portal-loading-dashboard .portal-loading-revenue-chart-tools{padding:0}
+.portal-loading-dashboard-table{margin-top:16px;background:#fff;border:1px solid #e5e3f0;border-radius:12px;padding:16px;overflow:hidden}
+.portal-loading-dashboard-table-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;padding:15px 8px;border-bottom:1px solid #eee}
+.portal-loading-dashboard-table-row .portal-loading-bar{height:13px;margin:0}
+.portal-loading-initial.portal-loading-department{display:block;padding:30px;overflow:auto;background:#f6f5fc}
+.portal-loading-department-main{max-width:1000px;margin:auto}
+.portal-loading-department-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.portal-loading-department-head .portal-loading-bar{margin:0}.portal-loading-department-title{flex:1;max-width:380px;height:26px;margin-right:auto!important}
+.portal-loading-department-button{width:100px;height:36px;border-radius:7px}
+.portal-loading-department-period{width:180px;height:36px;margin:0 0 16px}.portal-loading-department-status{width:260px;height:14px;margin:0 0 16px}
+.portal-loading-department-card{background:#fff;border:1px solid #e5dff5;border-radius:14px;padding:22px}
+.portal-loading-department-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;border-bottom:1px solid #eee;padding:12px 0}
+.portal-loading-department-row .portal-loading-bar{height:14px;margin:0}
+@container loading-dashboard (max-width:1100px){.portal-loading-dashboard .portal-loading-dashboard-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container loading-dashboard (max-width:900px){.portal-loading-dashboard .portal-loading-revenue-chart-row{grid-template-columns:minmax(0,1fr)}.portal-loading-dashboard .portal-loading-revenue-status{grid-row:2}.portal-loading-dashboard .portal-loading-revenue-chart-tools{width:100%}}
+@container loading-dashboard (max-width:600px){.portal-loading-dashboard .portal-loading-dashboard-six{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.portal-loading-dashboard .portal-loading-revenue-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portal-loading-dashboard .portal-loading-revenue-kpi{padding:14px 10px;border-radius:18px}.portal-loading-initial.portal-loading-department{padding:18px}.portal-loading-department-head{gap:10px;flex-wrap:wrap}}
+@media(max-width:320px){.portal-loading-dashboard .portal-loading-revenue-kpis{grid-template-columns:minmax(0,1fr)}}
 `;
   d.head.appendChild(style);
   let panel, initial = true, loaded = d.readyState === 'complete', sessionReady = !g.PortalSession;
@@ -95,6 +165,27 @@
     panel.className = 'portal-loading ' + (initial ? 'portal-loading-initial' : 'portal-loading-update');
     panel.hidden = !initial && count === 0;
     const layout = d.body?.getAttribute?.('data-loading-layout');
+    if(initial && layout === 'department'){
+      panel.className += ' portal-loading-department';
+      const bar = cls => '<div class="portal-loading-bar '+cls+'"></div>';
+      const row = '<div class="portal-loading-department-row">'+bar('').repeat(3)+'</div>';
+      panel.innerHTML='<span class="portal-loading-sr">Memuat ringkasan bagian…</span><div class="portal-loading-department-main" aria-hidden="true"><div class="portal-loading-department-head">'+bar('portal-loading-department-button')+bar('portal-loading-department-title')+bar('portal-loading-department-button')+'</div>'+bar('portal-loading-department-period')+bar('portal-loading-department-status')+'<div class="portal-loading-department-card">'+row.repeat(13)+'</div></div>';
+      return;
+    }
+    if(initial && ['revenue-so','dashboard','dashboard-table'].includes(layout)){
+      panel.className += ' portal-loading-revenue portal-loading-dashboard';
+      const size=(name,fallback,max)=>{const value=d.body?.getAttribute?.(name);return value===null||value===undefined?fallback:Math.max(0,Math.min(max,Number(value)||0));};
+      const kpiCount=size('data-loading-kpis',6,12),tabCount=size('data-loading-tabs',6,12);
+      const table=layout==='dashboard-table';
+      const bar = cls => '<div class="portal-loading-bar '+cls+'"></div>';
+      const kpi = '<div class="portal-loading-revenue-kpi">'+bar('')+bar('')+bar('')+'</div>';
+      panel.innerHTML = '<span class="portal-loading-sr">Memuat dashboard Revenue Selling Out…</span>'
+        +'<div class="portal-loading-revenue-side" aria-hidden="true">'+bar('portal-loading-revenue-brand')+'<div class="portal-loading-revenue-link">'+bar('')+'</div><div class="portal-loading-revenue-link">'+bar('')+'</div><div class="portal-loading-revenue-nav">'+bar('').repeat(10)+'</div></div>'
+        +'<div class="portal-loading-revenue-workspace" aria-hidden="true"><div class="portal-loading-revenue-head"><div>'+bar('portal-loading-revenue-menu')+bar('portal-loading-revenue-title')+bar('portal-loading-revenue-heading')+'</div><div class="portal-loading-revenue-controls">'+bar('portal-loading-revenue-control').repeat(table?1:2)+'</div></div>'
+        +(tabCount?'<div class="portal-loading-revenue-tabs" style="--portal-loading-tab-count:'+tabCount+'">'+('<div class="portal-loading-revenue-tab">'+bar('')+'</div>').repeat(tabCount)+'</div>':'')
+        +'<div class="portal-loading-revenue-content">'+(table?'<div class="portal-loading-dashboard-table">'+('<div class="portal-loading-dashboard-table-row">'+bar('').repeat(4)+'</div>').repeat(12)+'</div>':'<div class="portal-loading-revenue-kpis '+(kpiCount===6?'portal-loading-dashboard-six':'')+'">'+kpi.repeat(kpiCount)+'</div>'+bar('portal-loading-revenue-sub')+'<div class="portal-loading-revenue-chart-tools">'+bar('')+'</div><div class="portal-loading-revenue-chart-row"><div class="portal-loading-revenue-plot">'+bar('')+bar('')+'<div class="portal-loading-revenue-bars">'+bar('').repeat(4)+'</div></div><div class="portal-loading-revenue-status">'+bar('')+bar('')+'</div></div>')+'</div></div>';
+      return;
+    }
     if(initial && (layout === 'menu' || layout === 'tm-bod')){
       const bar = cls => '<div class="portal-loading-bar '+cls+'"></div>';
       const label = '<span class="portal-loading-sr">Memuat halaman…</span>';
