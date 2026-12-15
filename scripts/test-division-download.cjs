@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const XLSX=require('../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
 for(const [user,gbs] of [['pharma',[1,4]],['food',[5,6]],['hce',[2,3]]]){
  const window={XLSX,PortalAccess:{username:()=>user,division:()=>user.toUpperCase(),gbs:()=>gbs}};
- vm.runInNewContext(fs.readFileSync('dashboard/mtm-appendix.js','utf8'),{window,location:{protocol:'https:'},document:{currentScript:{src:'https://example.test/dashboard/mtm-appendix.js'}},URL});
+ vm.runInNewContext(fs.readFileSync('dashboard/mtm-appendix.js','utf8'),{window,location:{protocol:'https:'},document:{currentScript:{src:'https://example.test/dashboard/mtm-appendix.js'}},URL,TextEncoder,TextDecoder,Uint8Array});
  const rows=[['','REVENUE SELL OUT'],['','BAGIAN','TARGET','AKTUAL']];
  for(const [division,members] of [['PHARMA',[1,4]],['HCE',[2,3]],['FOOD',[5,6]]]){
   rows.push(['',division,100,200],['','Total Existing (ABC)',60,120],['','Total New Product (D)',40,80]);
@@ -23,5 +23,22 @@ for(const [user,gbs] of [['pharma',[1,4]],['food',[5,6]],['hce',[2,3]]]){
  const bytes=window.writeMtmOds(book),saved=XLSX.read(bytes,{type:'array'});
  assert.deepEqual(saved.SheetNames,['LAPORAN '+user.toUpperCase()]);
  assert.equal(book.SheetNames.length,2,'Export must not mutate chart workbook');
+ const headerBook={SheetNames:['LAPORAN'],Sheets:{LAPORAN:XLSX.utils.aoa_to_sheet([
+  ['REVENUE KONIMEX (SELLING OUT) - RP (000)'],
+  ['No','Parameter','Target 2025','','Ach Last Year (2025)',''],
+  ['','','Full Year','YTD DES','Full Year','YTD DES'],
+  ['',user.toUpperCase(),100,200,300,400]
+ ])}};
+ headerBook.Sheets.LAPORAN['!cols']=[{wch:5},{wch:30},{wch:12}];headerBook.Sheets.LAPORAN['!rows']=[{hpt:20},{hpt:28},{hpt:18},{hpt:16}];
+ headerBook.Sheets.LAPORAN.B4.s={alignment:{horizontal:'left',wrapText:false}};headerBook.Sheets.LAPORAN.C4.s={alignment:{horizontal:'right',wrapText:false}};
+ const headerScoped=window.scopeDivisionReport(headerBook),hs=headerScoped.Sheets[headerScoped.SheetNames[0]];
+ assert(hs['!merges'].some(m=>m.s.r===1&&m.s.c===2&&m.e.c===3),'Target grouped over FY/YTD');
+ assert(hs['!merges'].some(m=>m.s.r===1&&m.s.c===4&&m.e.c===5),'Ach Last Year grouped over FY/YTD');
+ assert.equal(JSON.stringify(hs['!cols']),JSON.stringify(headerBook.Sheets.LAPORAN['!cols']));assert.equal(JSON.stringify(hs['!rows']),JSON.stringify(headerBook.Sheets.LAPORAN['!rows']));
+ assert.deepEqual(hs.B4.s,headerBook.Sheets.LAPORAN.B4.s);assert.deepEqual(hs.C4.s,headerBook.Sheets.LAPORAN.C4.s);
+ assert.equal(hs.C2.s.alignment.horizontal,'center');assert.equal(hs.B4.s.alignment.horizontal,'left');assert.equal(hs.C4.s.alignment.horizontal,'right');
+ const headerOut=XLSX.read(window.writeMtmOds(headerBook),{type:'array'}).Sheets[headerScoped.SheetNames[0]];
+ assert(headerOut['!merges'].some(m=>m.s.r===1&&m.s.c===2&&m.e.c===3),'Grouped header survives ODS export');
+
 }
 console.log('PASS HCE/FOOD ODS export: assigned groups and Existing/NP totals retained, other groups and raw sheets excluded, formulas frozen to values.');

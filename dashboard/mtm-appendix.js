@@ -91,15 +91,54 @@
    if(clean.v===undefined){clean.t='s';clean.v='';}
    target[X.utils.encode_cell({r:next,c})]=clean;
   }});
+  const rowMap=new Map(selected.map((r,next)=>[r,next]));
+  target['!merges']=(source['!merges']||[]).flatMap(merge=>{
+   const mapped=[];for(let r=merge.s.r;r<=merge.e.r;r++){if(!rowMap.has(r))return [];mapped.push(rowMap.get(r));}
+   if(mapped.some((r,i)=>r!==mapped[0]+i))return [];
+   return [{s:{...merge.s,r:mapped[0]},e:{...merge.e,r:mapped[mapped.length-1]}}];
+  });
+  if(source['!rows'])target['!rows']=selected.map(r=>source['!rows'][r]?{...source['!rows'][r]}:undefined);
+  const centeredRows=new Set();
+  selected.forEach((r,next)=>{
+   const values=[];for(let c=0;c<=range.e.c;c++)values.push(String(source[X.utils.encode_cell({r,c})]?.v??'').trim().toUpperCase());
+   if(values.some(v=>['PARAMETER','UNIT BISNIS','BAGIAN','BUSINESS UNIT'].includes(v))){centeredRows.add(next);if(next+1<selected.length)centeredRows.add(next+1);}
+   // Older source layouts may omit the group merge definitions altogether.
+   if(centeredRows.has(next))for(let c=2;c<range.e.c;c++){
+    if(!/^(?:TARGET 20\d{2}|ACH LAST YEAR \(20\d{2}\)|CONTRIBUTION)$/.test(values[c]))continue;
+    let end=c;while(end+1<=range.e.c&&!values[end+1])end++;
+    if(end>c&&!target['!merges'].some(m=>m.s.r<=next&&m.e.r>=next&&m.s.c<=end&&m.e.c>=c))target['!merges'].push({s:{r:next,c},e:{r:next,c:end}});
+   }
+  });
+  for(const [address,cell]of Object.entries(target))if(!address.startsWith('!')&&centeredRows.has(X.utils.decode_cell(address).r)){
+   cell.s={...cell.s,alignment:{...cell.s?.alignment,horizontal:'center',vertical:'center'}};
+   cell.divisionHeaderCenter=true;
+  }
   target['!ref']=X.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(0,selected.length-1),c:range.e.c}});
-  if(source['!cols'])target['!cols']=source['!cols'];
+  if(source['!cols'])target['!cols']=source['!cols'].map(col=>col?{...col}:col);
   const result=X.utils.book_new();X.utils.book_append_sheet(result,target,'LAPORAN '+access.division());
   return result;
  };
+ function writeDivisionStyles(buffer,X,workbook){
+  const zip=X.CFB.read(new Uint8Array(buffer),{type:'array'}),entry=X.CFB.find(zip,'content.xml');if(!entry)return buffer;
+  const sheet=workbook.Sheets[workbook.SheetNames[0]];
+  let xml=new TextDecoder().decode(entry.content),definitions='';const styles=new Map();let row=0;
+  xml=xml.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,line=>{
+   const r=row;row+=Number(line.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);let column=0;
+   return line.replace(/<table:(?:table-cell|covered-table-cell)\b[^>]*>/g,tag=>{
+    const c=column;column+=Number(tag.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);if(tag.startsWith('<table:covered')||!sheet[X.utils.encode_cell({r,c})]?.divisionHeaderCenter)return tag;
+    const parent=tag.match(/table:style-name="([^"]*)"/)?.[1]||'',align=sheet[X.utils.encode_cell({r,c})]?.s?.alignment?.horizontal||'left',key=parent+'|'+align;
+    if(!styles.has(key)){const name='DivisionAligned'+styles.size;styles.set(key,name);definitions+='<style:style style:name="'+name+'" style:family="table-cell"'+(parent?' style:parent-style-name="'+parent+'"':'')+'><style:table-cell-properties style:vertical-align="middle"/><style:paragraph-properties fo:text-align="'+align+'"/></style:style>';}
+    return tag.replace(/\s+table:style-name="[^"]*"/,'').replace(/\/?>$/,end=>' table:style-name="'+styles.get(key)+'"'+end);
+   });
+  });
+  xml=xml.replace('</office:automatic-styles>',definitions+'</office:automatic-styles>');X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+  return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:false})).buffer;
+ }
  global.writeMtmOds=function(workbook,options={}){
   workbook=global.scopeDivisionReport(workbook);
   workbook=global.prepareEthicalDownloadLayout?.(workbook)||workbook;
   const X=global.XLSX,buffer=X.write(workbook,{type:'array',bookType:'ods',cellStyles:true});
+  if(workbook.SheetNames.length===1&&/^LAPORAN (?:PHARMA|HCE|FOOD)$/.test(workbook.SheetNames[0]))return writeDivisionStyles(buffer,X,workbook);
   const sheet=workbook.Sheets.MTM;if(!sheet)return buffer;
   const selected=new Map(Object.entries(sheet).filter(([a,c])=>a[0]!=='!'&&(c.z==='0.0%'||c.mtmAppendixNumber&&c.z==='#,##0')&&(c.t==='n'||c.f)));
   if(!selected.size)return buffer;

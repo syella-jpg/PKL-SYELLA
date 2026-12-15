@@ -6,7 +6,7 @@
   const grid=sheet=>utils.sheet_to_json(sheet,{header:1,defval:'',raw:true,range:{s:{r:0,c:0},e:utils.decode_range(sheet['!ref']||'A1').e}});
   const rows=grid(report),raw=grid(source),prior=Number(period.slice(0,4))-(current?0:1);
   const first=rows.findIndex(row=>norm(row[0])==='RATIO BIAYA (BIAYA VS SELLING IN)');
-  const start=raw.findIndex(row=>row.some(value=>new RegExp('^BIAYA PROMOSI MNJ (?:TH\\.?|TAHUN) '+prior+'$').test(norm(value))));
+  const start=raw.findIndex(row=>new RegExp('^BIAYA PROMOSI MNJ (?:TH\\.?|TAHUN)\\s*'+prior+'$').test(norm(row.slice(0,3).join(' '))));
   if(first<0||start<0)return;
   let full=-1,ytd=-1,target=-1;
   for(let r=start+1;r<Math.min(start+7,raw.length);r++)raw[r].forEach((value,c)=>{
