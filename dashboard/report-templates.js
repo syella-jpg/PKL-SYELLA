@@ -5542,6 +5542,49 @@
     });
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   };
+  // Export-only scaling of non-product amounts; the calculation workbook stays intact.
+  global.formatBodNonProductThousands=function(zip,workbook){
+    const X=global.XLSX,sheet=workbook.Sheets['BOD MNJ'],entry=X.CFB.find(zip,'content.xml');
+    if(!sheet||!entry)return;
+    const rows=new Set();let active=false;
+    const grid=X.utils.sheet_to_json(sheet,{header:1,defval:''});
+    grid.forEach((row,r)=>{
+      const label=String(row[1]??'').trim().toUpperCase();
+      if(label.startsWith('BIAYA NON PRODUCT'))active=true;
+      else if(/^(?:SALES MNJ|BIAYA PROMOSI MNJ)/.test(label))active=false;
+      if(active&&['TARGET','AKTUAL','ACTUAL'].includes(label))rows.add(r);
+    });
+    let xml=new TextDecoder().decode(entry.content),definitions='';const styles=new Map();
+    xml=xml.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
+      if(!/\btable:name="BOD MNJ"/.test(table.slice(0,table.indexOf('>')+1)))return table;
+      let r=0;
+      return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,line=>{
+        const at=r;r+=Number(line.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);if(!rows.has(at))return line;
+        let c=0;
+        return line.replace(/<table:(?:table-cell|covered-table-cell)\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-cell>)/g,cell=>{
+          const col=c;c+=Number(cell.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);
+          if(col<2||col>15||!cell.includes('office:value-type="float"'))return cell;
+          const parent=cell.match(/table:style-name="([^"]*)"/)?.[1]||'';
+          if(!styles.has(parent)){const name='BodNonProductThousands'+styles.size;styles.set(parent,name);definitions+='<style:style style:name="'+name+'" style:family="table-cell"'+(parent?' style:parent-style-name="'+parent+'"':'')+' style:data-style-name="BodNonProductThousandsNumber"/>';}
+          const tag=cell.match(/^<[^>]*>/)[0];let open=tag.replace(/\s+table:style-name="[^"]*"/,'').replace(/\/?>$/,end=>' table:style-name="'+styles.get(parent)+'"'+end);
+          const value=Number(tag.match(/office:value="([^"]*)"/)?.[1]);
+          open=open.replace(/office:value="[^"]*"/,'office:value="'+(value/1000)+'"');
+          // Local row sums/counts already refer to scaled cells. Other formulas
+          // must convert their original result to the report's thousands unit.
+          open=open.replace(/table:formula="([^"]*)"/, (attribute,formula)=>{
+            const refs=[...formula.matchAll(/\.([A-Z]+)(\d+)/g)];
+            const local=refs.length&&refs.every(m=>Number(m[2])===at+1)&&!formula.includes('!');
+            return local?attribute:'table:formula="of:=('+formula.replace(/^(?:of:)?=/,'')+')/1000"';
+          });
+          return (open+cell.slice(tag.length)).replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+(value/1000).toLocaleString('en-US',{maximumFractionDigits:0})+'</text:p>');
+        });
+      });
+    });
+    if(!styles.size)return;
+    definitions='<number:number-style style:name="BodNonProductThousandsNumber" number:language="en" number:country="US"><number:number number:decimal-places="0" number:min-integer-digits="1" number:grouping="true"/></number:number-style>'+definitions;
+    xml=xml.replace('</office:automatic-styles>',definitions+'</office:automatic-styles>');
+    X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+  };
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
     const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
@@ -5551,6 +5594,7 @@
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.fillSimulationNativeZeros(workbook,zip);
     global.addReportTableBorders(zip,workbook);
+    global.formatBodNonProductThousands(zip,workbook);
     return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})).buffer;
   };
 })(window);
