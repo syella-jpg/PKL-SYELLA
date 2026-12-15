@@ -9,6 +9,11 @@ $input=buildBodMnjInputTemplateOds('2026-11',dummyOds(['BOD MNJ'=>$rows]));
 $read=static fn($bytes)=>bodMnjInputCells(upbBjTables(rawPeriodDocument($bytes))['BOD MNJ']);
 $in=$read($input);verifyNative((float)$in[3][3]->getAttributeNS(UPB_O,'value')===1050.0,'Input target YTD sums monthly targets');
 $out=buildBodMnjRawDataOds('2026-11',$input);$cells=$read($out);
+foreach([3,4] as $r){
+ verifyNative($cells[$r][16]->getAttributeNS(UPB_T,'formula')==='of:=SUM([.D'.$r.':.O'.$r.'])','Non-product annual total uses Jan-Dec SUM');
+}
+verifyNative($cells[5][16]->getAttributeNS(UPB_T,'formula')==='of:=IFERROR([.P4]/[.P3];"")','Annual achievement uses annual actual/target');
+verifyNative((float)$cells[3][16]->getAttributeNS(UPB_O,'value')===1200.0,'Annual target cache matches all twelve months');
 foreach($targets as $m=>$value){
  verifyNative((float)$cells[3][$m+4]->getAttributeNS(UPB_O,'value')===(float)$value,'Monthly target unchanged month '.($m+1));
  verifyNative((float)$cells[4][$m+4]->getAttributeNS(UPB_O,'value')===40.0,'Actual remains cumulative input to monthly output');

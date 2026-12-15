@@ -207,6 +207,22 @@ function applyBodMnjSalesSubtotalFormulas(DOMElement $table): void {
   $cell=upbBjColumnCell($nodes[$r],16);upbBjSetFormula($cell,'SUM([.D'.$r.':.O'.$r.'])',$sum);
   foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($sum,0,'.',',');
  }
+ // Non-product annual totals remain editable-workbook formulas too.
+ $nonProductRows=[];
+ foreach(bodMnjDetailRowKeys($table) as $r=>$key){
+  if(!str_starts_with($key,'NON_PRODUCT|'))continue;
+  $kind=substr($key,12);$sum=0.0;
+  if($kind==='%'){
+   $den=$nonProductRows['TARGET']??0;$actual=$nonProductRows['AKTUAL']??$nonProductRows['ACTUAL']??0;
+   $sum=$den?$actual/$den:0;$formula='IFERROR([.P'.($r-1).']/[.P'.($r-2).'];"")';
+  }else{
+   foreach(range(4,15) as $c)$sum+=(float)($cells[$r][$c]??null)?->getAttributeNS(UPB_O,'value');
+   $nonProductRows[$kind]=$sum;$formula='SUM([.D'.$r.':.O'.$r.'])';
+  }
+  $cell=upbBjColumnCell($nodes[$r],16);upbBjSetFormula($cell,$formula,$sum);
+  if($kind==='%')$cell->setAttributeNS(UPB_O,'office:value-type','percentage');
+  foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=$kind==='%'?number_format($sum*100,2,'.',',').'%':number_format($sum,0,'.',',');
+ }
  // Refresh annual subtotal caches after the detail totals have been rebuilt.
  foreach($cells as $r=>$row){
   $cell=$row[16]??null;if(!$cell||!$cell->hasAttributeNS(UPB_T,'formula'))continue;
@@ -318,6 +334,20 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
  $doc=rawPeriodDocument($cumulative);$table=upbBjTables($doc)['BOD MNJ'];
  resolveBodMnjInputFormulaCaches($cumulative,$doc,$table);
  $rowKeys=bodMnjDetailRowKeys($table);
+ // Annual targets are entered in January. Later snapshots may contain blank
+ // locked target cells, so retain the established plan by section/product key.
+ if($previousMonthly!==null&&substr($period,5,2)!=='01'){
+  $rowNodes=[];$rowNumber=1;
+  foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rowNodes[$rowNumber]=$node;$rowNumber+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+  foreach($rowKeys as $r=>$key){
+   if(!preg_match('/^(?:SALES|PROMOSI)\|/',$key))continue;
+   $source=$historyByKey[$key][17]??null;
+   if(!$source||!$source->hasAttributeNS(UPB_O,'value')||!is_numeric($source->getAttributeNS(UPB_O,'value')))continue;
+   $dest=upbBjColumnCell($rowNodes[$r],17);$value=(float)$source->getAttributeNS(UPB_O,'value');
+   upbBjSetFormula($dest,'0',$value);$dest->removeAttributeNS(UPB_T,'formula');
+   foreach($dest->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($value,0,'.',',');
+  }
+ }
  $existing=upbBjTables($doc)['INPUT KUMULATIF']??null;if($existing)$existing->parentNode->removeChild($existing);
  $cells=bodMnjInputCells($table);$nodes=[];$r=1;
  foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$nodes[$r]=$node;$r+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
