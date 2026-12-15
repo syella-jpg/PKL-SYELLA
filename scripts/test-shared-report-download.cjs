@@ -19,16 +19,17 @@ const end=html.indexOf('  $("dl").onclick',start);
  await listener({source:parent,origin:'http://localhost',data:{type:'corporate-report-build',requestId:'r3',period:'bad'}});assert.match(result.error,/Periode/);
  for(const kind of ['revenue','tm','selling-in']){
   const tm=kind==='tm';
-  let click,receive,downloaded,frame,revoked=false,framesCreated=0,posted=0;
+  let click,receive,downloaded,frame,revoked=false,framesCreated=0,posted=0,progressRuns=0,progressActive=false,fail=false;
   const button={dataset:kind==='selling-in'?{downloadName:'Revenue Konimex Selling In (RP)'}:{},id:tm?'download':'dl',disabled:tm,querySelector:()=>null,append:()=>{},addEventListener:(type,fn,capture)=>{assert.equal(capture,true);click=fn;}};
   const elements={dl:tm?null:button,download:tm?button:null,period:tm?null:{value:'2026-09'},quarter:{value:'Q2'},'cover-year':{value:'2026'}};
   const context={ArrayBuffer,Blob,crypto:{randomUUID:()=> 'r1'},setTimeout:()=>1,clearTimeout:()=>{},
    URL:class extends URL {static createObjectURL(){return 'blob:report';}static revokeObjectURL(){revoked=true;}},
-   window:{addEventListener:(name,fn)=>{receive=fn;},removeEventListener:()=>{},alert:(m)=>{throw Error(m);}},
+   window:{DownloadProgress:{async run(task,anchor){assert.equal(anchor,button);assert(button.disabled);progressRuns++;progressActive=true;try{return await task();}finally{progressActive=false;}}},addEventListener:(name,fn)=>{receive=fn;},removeEventListener:()=>{},alert:(m)=>{throw Error(m);}},
    document:{currentScript:{src:'http://localhost/dashboard/shared-report-download.js'},getElementById:(id)=>elements[id],
     createElement:(tag)=>{
      if(tag==='iframe'){framesCreated++;frame={setAttribute:()=>{},remove:()=>{},contentWindow:{postMessage:(data)=>{posted++;
       assert.equal(data.period,tm?'2026-06':'2026-09');
+      if(fail){receive({source:frame.contentWindow,origin:'http://localhost',data:{type:'corporate-report-result',requestId:'r1',error:'Synthetic export failure'}});return;}
       receive({source:frame.contentWindow,origin:'http://localhost',data:{type:'corporate-report-result',requestId:'r1',buffer:new ArrayBuffer(8)}});
      }}};return frame;}
      if(tag==='a')return {click(){downloaded=this.download;},remove:()=>{}};
@@ -38,7 +39,8 @@ const end=html.indexOf('  $("dl").onclick',start);
   await click({preventDefault:()=>{},stopImmediatePropagation:()=>{}});
   assert.equal(downloaded,`${kind==='selling-in'?'Revenue Konimex Selling In (RP)':'Revenue Konimex Selling Out (RP)'} - ${tm?'2026-06':'2026-09'}.ods`);assert.equal(button.disabled,false);
   await click({preventDefault:()=>{},stopImmediatePropagation:()=>{}});
-  assert.equal(framesCreated,1,'Reuse builder instead of spawning another iframe');assert.equal(posted,2,'Each download still requests a fresh build');
+  assert.equal(framesCreated,1,'Reuse builder instead of spawning another iframe');assert.equal(posted,2,'Each download still requests a fresh build');assert.equal(progressRuns,2,'Shared capture handler starts preparation feedback for every download');assert.equal(progressActive,false,'Progress clears after completion');
+  fail=true;await assert.rejects(click({preventDefault(){},stopImmediatePropagation(){}}),/Synthetic export failure/);assert.equal(button.disabled,false,'Error enables download button again');assert.equal(progressActive,false,'Error clears preparation feedback');
  }
  console.log('PASS all sidebar pages wired, common workbook builder, selected month/quarter/year, ODS download, sender validation, invalid period');
 })().catch(e=>{console.error(e);process.exitCode=1;});

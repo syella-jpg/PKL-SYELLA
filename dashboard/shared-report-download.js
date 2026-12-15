@@ -53,12 +53,16 @@
     if (busy) return;
     busy = true; button.disabled = true;
     try {
-      const period = selectedPeriod(), buffer = await build(period);
-      const url = URL.createObjectURL(new Blob([buffer], {type:'application/vnd.oasis.opendocument.spreadsheet'}));
-      const link = document.createElement('a'); link.href = url;
-      link.download = `${button.dataset?.downloadName || 'Revenue Konimex Selling Out (RP)'} - ${period}.ods`;
-      document.body.append(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      const download = async () => {
+        const period = selectedPeriod(), buffer = await build(period);
+        const url = URL.createObjectURL(new Blob([buffer], {type:'application/vnd.oasis.opendocument.spreadsheet'}));
+        const link = document.createElement('a'); link.href = url;
+        link.download = `${button.dataset?.downloadName || 'Revenue Konimex Selling Out (RP)'} - ${period}.ods`;
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      };
+      if (window.DownloadProgress) await window.DownloadProgress.run(download,button);
+      else await download();
     } catch (error) {
       if (typeof toast === 'function') toast(error.message); else window.alert(error.message);
     } finally { busy = false; button.disabled = false; }
