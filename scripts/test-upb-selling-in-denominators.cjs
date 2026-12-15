@@ -1,7 +1,8 @@
 // Synthetic report only; no API, DB, or private data.
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const X=require('../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js');
-const win={XLSX:X};vm.runInNewContext(fs.readFileSync('dashboard/report-templates.js','utf8'),{window:win,location:{protocol:'https:',hostname:'example.test'},document:{currentScript:{src:'https://example.test/dashboard/report-templates.js'}},URL,TextEncoder,TextDecoder,Uint8Array});
+const win={XLSX:X},context={window:win,location:{protocol:'https:',hostname:'example.test'},document:{currentScript:{src:'https://example.test/dashboard/report-templates.js'}},URL,TextEncoder,TextDecoder,Uint8Array};
+vm.createContext(context);vm.runInContext(fs.readFileSync('dashboard/mtm-appendix.js','utf8'),context);vm.runInContext(fs.readFileSync('dashboard/report-templates.js','utf8'),context);
 for(const period of ['2026-10','2026-11','2027-01'])for(const shift of [0,5]){
  const year=Number(period.slice(0,4)),rows=Array.from({length:shift},()=>[]);
  for(const direction of ['OUT','IN'])rows.push(
@@ -31,6 +32,14 @@ for(const period of ['2026-10','2026-11','2027-01'])for(const shift of [0,5]){
   assert.equal(out.Sheets.LAPORAN['I'+targets[0]].v,.075);
   assert.equal(out.Sheets.LAPORAN['I'+targets[0]].f,`IFERROR(E${targets[0]}/H${sourceRow},"")`);
  }
+ // Seed the old wrong formula, then exercise the actual final ODS writer.
+ book.reportPeriod=period;
+ s['I'+targets[0]].f='E'+targets[0]+'/H'+(shift+4);s['I'+targets[0]].v=.75;
+ const original=JSON.stringify(s),exported=X.read(win.writeMtmOds(book),{type:'array',cellFormula:true});
+ const final=exported.Sheets.LAPORAN;
+ assert.equal(final['I'+targets[0]].v,.075,'Final export overwrites Selling Out formula');
+ assert.equal(final['I'+targets[0]].f,`IFERROR(E${targets[0]}/H${sourceRow},"")`);
+ assert.equal(JSON.stringify(s),original,'Final export leaves original workbook intact');
  s['H'+sourceRow].v=0;win.fillUpbKonimexRatios(book,period);assert.equal(s['I'+targets[0]].v,'');
  s['B'+sourceRow].v='REMOVED';win.fillUpbKonimexRatios(book,period);
  for(const r of targets)for(const col of ['G','H','I'])assert.equal(s[col+r].v,'','Never fall back to Selling Out');

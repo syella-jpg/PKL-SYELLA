@@ -5602,6 +5602,8 @@
     global.completeReportFormulaPatterns?.(workbook,workbook.reportPeriod);
     global.fillEmptyReportNumbers(workbook);
     global.fillSimulationReportFormulas(workbook);
+    // Rebind ratios after export row removal so stale template formulas cannot survive.
+    if(/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(workbook.reportPeriod||''))global.fillUpbKonimexRatios(workbook,workbook.reportPeriod);
     if(workbook.Sheets['BOD MNJ'])global.formatBodMnjDownloadNumbers(workbook.Sheets['BOD MNJ']);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.fillSimulationNativeZeros(workbook,zip);
