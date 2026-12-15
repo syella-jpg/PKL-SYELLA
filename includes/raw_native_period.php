@@ -147,7 +147,13 @@ function protectRawNativePeriod(string $bytes,string $period): string {
             $newTargets=[];
             $sparse[$rowNumber]=$sparse[$rowNumber]??[];
             $headers=rawNativeMonthHeaders($sparse[$rowNumber]);
-            if(count(array_unique($headers))>=2){$active=$headers;$hasMonthly=true;$targetColumns=[];}
+            if(count(array_unique($headers))>=2){
+                $active=$headers;$hasMonthly=true;$targetColumns=[];
+                // BOD annual TARGET headings sit one row above the month/year row.
+                if(strtoupper($name)==='BOD MNJ')foreach($sparse[$rowNumber-1]??[] as $c=>$header){
+                    if(preg_match('/^TARGET(?:\s+20\d{2})?$/i',trim($header->textContent))){$targetColumns[$c]=true;$hasTargetColumns=true;}
+                }
+            }
             elseif(strtoupper($name)==='BOD MNJ'){
                 $newTargets=[];$hasValues=false;
                 foreach($sparse[$rowNumber] as $c=>$cell){

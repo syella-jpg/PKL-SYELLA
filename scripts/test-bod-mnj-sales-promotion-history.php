@@ -27,6 +27,7 @@ foreach(range(1,12) as $month){
  $table=upbBjTables(rawPeriodDocument($output))['BOD MNJ'];$cells=bodMnjInputCells($table);$keys=bodMnjDetailRowKeys($table);
  foreach($keys as $r=>$key){
   [$section,$label]=explode('|',$key);$index=['GB 1'=>0,'GB 2'=>1,'GB 3'=>2,'GB 4'=>3,'GB 5'=>5,'GB 6'=>6,'ETHICAL'=>7,'EXPORT'=>9][$label];
+  verifyNative($cells[$r][16]->getAttributeNS(UPB_T,'formula')==='of:=SUM([.D'.$r.':.O'.$r.'])','Annual actual uses a January-December range');
   for($m=1;$m<=$month;$m++)verifyNative((float)$cells[$r][$m+3]->getAttributeNS(UPB_O,'value')===(float)(($section==='SALES'?100:200)+$index*10+$m),'Monthly detail preserved: '.$period.' '.$key.' month '.$m.' value='.$cells[$r][$m+3]->getAttributeNS(UPB_O,'value'));
  }
  $section='';$parts=[];
@@ -44,6 +45,7 @@ foreach(range(1,12) as $month){
   foreach(range(3,17) as $c){$sum=0;foreach($source as $name)$sum+=(float)($cells[$parts[$name]][$c]??null)?->getAttributeNS(UPB_O,'value');
    verifyNative((float)$cells[$r][$c]->getAttributeNS(UPB_O,'value')===$sum,'Subtotal amount correct '.$period.' '.$label);
    verifyNative(str_starts_with($cells[$r][$c]->getAttributeNS(UPB_T,'formula'),'of:=SUM('),'Subtotal retains ordinary SUM formula');
+   if($c!==16)verifyNative(strpos($cells[$r][$c]->getAttributeNS(UPB_T,'formula'),':.')!==false,'Consecutive subtotal uses a range');
   }
   $parts[$key]=$r;
  }

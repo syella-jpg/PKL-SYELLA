@@ -18,8 +18,13 @@ function bodMnjInputCells(DOMElement $table): array {
 /** Numeric year labels beside month headings are metadata, not monetary amounts. */
 function bodMnjMonthHeaderYearCells(DOMElement $table): array {
  require_once __DIR__.'/raw_native_period.php';
- $years=[];
- foreach(bodMnjInputCells($table) as $row){
+ $years=[];$rows=bodMnjInputCells($table);
+ foreach($rows as $r=>$row){
+  foreach($row as $c=>$header){
+   if(!preg_match('/^(?:TOTAL\s+REALISASI|TARGET|TAHUN|REALISASI)$/i',trim($header->textContent)))continue;
+   $candidate=$rows[$r+1][$c]??null;
+   if($candidate&&!$candidate->hasAttributeNS(UPB_T,'formula')&&preg_match('/^20\d{2}(?:\.0+)?$/',$candidate->getAttributeNS(UPB_O,'value')))$years[spl_object_id($candidate)]=$candidate;
+  }
   $months=rawNativeMonthHeaders($row);if(count(array_unique($months))<2)continue;
   $first=min(array_keys($months));
   foreach($row as $c=>$cell)if($c<$first&&preg_match('/^20\d{2}(?:\.0+)?$/',$cell->getAttributeNS(UPB_O,'value')))$years[spl_object_id($cell)]=$cell;
@@ -186,11 +191,29 @@ function applyBodMnjSalesSubtotalFormulas(DOMElement $table): void {
   foreach(range(3,17) as $c){
    $column=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);$refs=[];$sum=0.0;
    foreach($sources as $source){$sourceRow=$parts[$source];$refs[]='[.'.$column.$sourceRow.']';$sourceCell=$cells[$sourceRow][$c]??null;$sum+=$sourceCell?(float)$sourceCell->getAttributeNS(UPB_O,'value'):0.0;}
-   $cell=upbBjColumnCell($nodes[$r],$c);upbBjSetFormula($cell,'SUM('.implode(';',$refs).')',$sum);
+   $sourceRows=array_map(static fn($source)=>$parts[$source],$sources);
+   $consecutive=$sourceRows===range(min($sourceRows),max($sourceRows));
+   $formula=$consecutive?'SUM([.'.$column.min($sourceRows).':.'.$column.max($sourceRows).'])':'SUM('.implode(';',$refs).')';
+   $cell=upbBjColumnCell($nodes[$r],$c);upbBjSetFormula($cell,$formula,$sum);
    foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($sum,0,'.',',');
    $cells[$r][$c]=$cell;
   }
   $parts[$key]=$r;
+ }
+ // Annual actuals always sum January through December on the same row.
+ foreach(bodMnjDetailRowKeys($table) as $r=>$key){
+  if(!preg_match('/^(?:SALES|PROMOSI)\|/',$key))continue;
+  $sum=0.0;foreach(range(4,15) as $c)$sum+=(float)($cells[$r][$c]??null)?->getAttributeNS(UPB_O,'value');
+  $cell=upbBjColumnCell($nodes[$r],16);upbBjSetFormula($cell,'SUM([.D'.$r.':.O'.$r.'])',$sum);
+  foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($sum,0,'.',',');
+ }
+ // Refresh annual subtotal caches after the detail totals have been rebuilt.
+ foreach($cells as $r=>$row){
+  $cell=$row[16]??null;if(!$cell||!$cell->hasAttributeNS(UPB_T,'formula'))continue;
+  if(!preg_match('/^(?:TOT(?:AL)? FARMASI|TOTAL SALES(?: LOKAL)?|GRAND TOTAL)$/i',trim($row[2]->textContent??'')))continue;
+  $sum=0.0;foreach(range(4,15) as $c)$sum+=(float)($row[$c]??null)?->getAttributeNS(UPB_O,'value');
+  upbBjSetFormula($cell,'SUM([.D'.$r.':.O'.$r.'])',$sum);
+  foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=number_format($sum,0,'.',',');
  }
 }
 /** Read numeric text from spreadsheet pastes without silently turning valid amounts into blanks. */
