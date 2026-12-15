@@ -211,6 +211,81 @@ function bodMnjInputAmount(?DOMElement $cell): ?float {
  if(!is_numeric($text)||!is_finite((float)$text))throw new InvalidArgumentException('Isi angka BOD MNJ tidak dapat dibaca. Gunakan angka atau format pemisah ribuan yang konsisten.');
  return ($negative?-1:1)*(float)$text;
 }
+/** Resolve common native formulas directly; unfamiliar formulas retain the spreadsheet fallback. */
+function bodMnjNativeFormulaValues(DOMElement $table): ?array {
+ $cells=bodMnjInputCells($table);$memo=[];$visiting=[];
+ $read=null;$expression=null;
+ $reference=static function(string $address):array {
+  if(!preg_match('/^\.?\$?([A-Z]+)\$?([1-9][0-9]*)$/i',trim($address),$m))throw new RuntimeException('Unsupported reference');
+  return [(int)$m[2],\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString(strtoupper($m[1]))];
+ };
+ $read=function(int $r,int $c)use(&$read,&$expression,&$memo,&$visiting,$cells){
+  $key=$r.':'.$c;if(array_key_exists($key,$memo))return $memo[$key];
+  if(isset($visiting[$key]))throw new RuntimeException('Circular formula');
+  $cell=$cells[$r][$c]??null;if(!$cell)return 0.0;
+  $formula=$cell->getAttributeNS(UPB_T,'formula');
+  if($formula===''){
+   $raw=$cell->getAttributeNS(UPB_O,'value');
+   if($raw===''){if(trim($cell->textContent)!=='')throw new RuntimeException('Text operand');return 0.0;}
+   if(!is_numeric($raw))throw new RuntimeException('Non-numeric operand');return (float)$raw;
+  }
+  $visiting[$key]=true;
+  $value=$expression(preg_replace('/^(?:of:)?=/i','',$formula));
+  unset($visiting[$key]);if(!is_finite($value))throw new RuntimeException('Invalid formula value');
+  return $memo[$key]=$value;
+ };
+ $expression=function(string $text)use(&$expression,&$read,$reference):float {
+  $text=trim($text);if(is_numeric($text))return (float)$text;
+  if(preg_match('/^SUM\((.*)\)$/i',$text,$m)){
+   $sum=0.0;foreach(preg_split('/[;,]/',$m[1]) as $part)$sum+=$expression($part);return $sum;
+  }
+  if(preg_match('/^\[([^\]]+)\]$/',$text,$m)){
+   $bounds=explode(':',$m[1]);[$r,$c]=$reference($bounds[0]);
+   if(count($bounds)===1)return $read($r,$c);
+   if(count($bounds)!==2)throw new RuntimeException('Unsupported range');
+   [$lastR,$lastC]=$reference($bounds[1]);
+   if($lastR<$r||$lastC<$c||($lastR-$r+1)*($lastC-$c+1)>4096)throw new RuntimeException('Unsupported range size');
+   $sum=0.0;for($row=$r;$row<=$lastR;$row++)for($col=$c;$col<=$lastC;$col++)$sum+=$read($row,$col);return $sum;
+  }
+  if(strpos($text,'+')!==false){$sum=0.0;foreach(explode('+',$text) as $part)$sum+=$expression($part);return $sum;}
+  if(preg_match('/^(\[[^\]]+\])\s*\/\s*(\[[^\]]+\])$/',$text,$m)){
+   $den=$expression($m[2]);if($den==0.0)throw new RuntimeException('Division by zero');return $expression($m[1])/$den;
+  }
+  throw new RuntimeException('Unsupported native formula');
+ };
+ try{foreach($cells as $r=>$row)foreach($row as $c=>$cell)if($cell->hasAttributeNS(UPB_T,'formula'))$read($r,$c);}
+ catch(Throwable $e){return null;}
+ return $memo;
+}
+/** Calculate missing detail caches before converting any cumulative source cells. */
+function resolveBodMnjInputFormulaCaches(string $bytes,DOMDocument $doc,DOMElement $table): void {
+ $missing=[];
+ foreach(bodMnjInputCells($table) as $r=>$row){
+  $label=strtoupper(trim($row[2]->textContent??''));
+  if(!preg_match('/^(?:GB\s*\d|ETHICAL\b|EXPORT\b|TARGET$|AKTUAL$|ACTUAL$)/',$label))continue;
+  foreach($row as $c=>$cell)if($c>=4&&$c<=15&&$cell->hasAttributeNS(UPB_T,'formula')&&$cell->getAttributeNS(UPB_O,'value')==='')$missing[$r.':'.$c]=[$r,$c,$cell];
+ }
+ if(!$missing)return;
+ $values=bodMnjNativeFormulaValues($table);$book=null;$path=null;
+ try{
+  if($values===null){
+   $path=tempnam(sys_get_temp_dir(),'bod-input-calc-');file_put_contents($path,$bytes);$zip=new ZipArchive();
+   if($zip->open($path)!==true)throw new RuntimeException('File BOD MNJ tidak dapat dibaca.');
+   $zip->addFromString('content.xml',$doc->saveXML());$zip->close();
+   $reader=\PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($path);$reader->setReadEmptyCells(false);$book=$reader->load($path);
+  }
+  foreach($missing as $key=>[$r,$c,$cell]){
+   $address=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c).$r;
+   $value=$values!==null?$values[$key]:$book->getSheetByName('BOD MNJ')->getCell($address)->getCalculatedValue();
+   if($value===null||$value===''){
+    while($cell->firstChild)$cell->removeChild($cell->firstChild);
+    $cell->setAttributeNS(UPB_O,'office:value-type','string');continue;
+   }
+   if(!is_numeric($value)||!is_finite((float)$value))throw new InvalidArgumentException('Rumus input BOD MNJ pada sel '.$address.' tidak menghasilkan angka yang valid.');
+   $cell->setAttributeNS(UPB_O,'office:value-type','float');$cell->setAttributeNS(UPB_O,'office:value',(string)$value);
+  }
+ }finally{if($book)$book->disconnectWorksheets();if($path!==null)@unlink($path);}
+}
 /** Raw-data review download shows monthly amounts; editing template stays cumulative. */
 function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previousMonthly=null,int $previousMonth=0): string {
  require_once __DIR__.'/raw_native_period.php';
@@ -218,6 +293,7 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
  if($previousMonthly!==null){$oldDoc=rawPeriodDocument($previousMonthly);$oldTable=upbBjTables($oldDoc)['BOD MNJ']??null;if($oldTable)$history=bodMnjInputCells($oldTable);}
  if(isset($oldTable)&&$oldTable)foreach(bodMnjDetailRowKeys($oldTable) as $row=>$key)$historyByKey[$key]=$history[$row];
  $doc=rawPeriodDocument($cumulative);$table=upbBjTables($doc)['BOD MNJ'];
+ resolveBodMnjInputFormulaCaches($cumulative,$doc,$table);
  $rowKeys=bodMnjDetailRowKeys($table);
  $existing=upbBjTables($doc)['INPUT KUMULATIF']??null;if($existing)$existing->parentNode->removeChild($existing);
  $cells=bodMnjInputCells($table);$nodes=[];$r=1;
@@ -234,7 +310,9 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
   $byMonth=[];foreach($active as $c=>$m)$byMonth[$m]=$c;ksort($byMonth);
   $monthlyTarget=$nonProduct&&strtoupper(trim($label))==='TARGET';
   $percent=trim($label)==='%';$values=[];
-  foreach($byMonth as $m=>$c){$values[$m]=bodMnjInputAmount($row[$c]??null);}
+  // Subtotals are rebuilt from their detail rows; percentages use target/actual below.
+  if(preg_match('/^(?:TOT(?:AL)? FARMASI|TOTAL SALES(?: LOKAL)?|GRAND TOTAL)$/i',trim($label)))continue;
+  if(!$percent)foreach($byMonth as $m=>$c){$values[$m]=bodMnjInputAmount($row[$c]??null);}
   $processedTotal=0.0;$completeHistory=true;
   foreach($byMonth as $m=>$c){
    $cell=upbBjColumnCell($nodes[$r],$c);$col=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
@@ -272,12 +350,15 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
  try{
   file_put_contents($path,$cumulative);$zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();
   // Resolve remaining totals and summary links, then freeze their results in native XML.
-  $book=\PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+  $nativeValues=bodMnjNativeFormulaValues($table);$book=null;$sheet=null;
+  if($nativeValues===null){
+   $reader=\PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($path);$reader->setReadEmptyCells(false);
+   $book=$reader->load($path);$sheet=$book->getSheetByName('BOD MNJ');
+  }
   try{
-   $sheet=$book->getSheetByName('BOD MNJ');
    foreach(bodMnjInputCells($table) as $r=>$row)foreach($row as $c=>$cell){
     if(!$cell->hasAttributeNS(UPB_T,'formula'))continue;
-    $value=$sheet->getCell([$c,$r])->getCalculatedValue();
+    $value=$nativeValues!==null?$nativeValues[$r.':'.$c]:$sheet->getCell([$c,$r])->getCalculatedValue();
     $cell=upbBjColumnCell($nodes[$r],$c);$cell->removeAttributeNS(UPB_T,'formula');
     if(is_numeric($value)){
      $percent=$cell->getAttributeNS(UPB_O,'value-type')==='percentage';
@@ -288,7 +369,7 @@ function buildBodMnjRawDataOds(string $period,string $cumulative,?string $previo
      foreach($cell->getElementsByTagNameNS(UPB_X,'p') as $p)$p->nodeValue=is_string($value)&&!str_starts_with($value,'#')?$value:'';
     }
    }
-  }finally{$book->disconnectWorksheets();}
+  }finally{if($book)$book->disconnectWorksheets();}
   applyBodMnjSalesSubtotalFormulas($table);
   $zip->open($path);$zip->addFromString('content.xml',$doc->saveXML());$zip->close();return file_get_contents($path);
  }finally{unlink($path);}
@@ -413,6 +494,10 @@ function buildBodMnjInputTemplateOds(string $period,?string $saved=null): string
 function loadBodMnjInputTemplateOds($conn,string $period): string {
  require_once __DIR__.'/bod_mnj_workbook.php';
  $record=findBodMnjRecord($conn,$period);
+ return buildBodMnjInputFromRecord($period,$record);
+}
+/** Reuse the selected snapshot already read by the monthly history loader. */
+function buildBodMnjInputFromRecord(string $period,?array $record): string {
  if(!$record)return buildBodMnjInputTemplateOds($period);
  $bytes=base64_decode($record['base64'],true);
  if($bytes===false)throw new RuntimeException('Data BOD MNJ tersimpan tidak valid.');
@@ -433,6 +518,7 @@ function loadBodMnjInputTemplateOds($conn,string $period): string {
 /** Freeze completed months from their own saved period, instead of re-differencing later uploads. */
 function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
  require_once __DIR__.'/bod_mnj_workbook.php';
+ validateBodMnjPeriod($period);
  $year=substr($period,0,4);$selected=(int)substr($period,5,2);$previous=null;$previousMonth=0;
  // Only read the available historical snapshots once. Never write or migrate source uploads.
  $records=[];
@@ -449,7 +535,7 @@ function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
  // Identity includes every source snapshot: changed uploads always produce a new artifact.
  $dependencies=array_map(static fn($file)=>__DIR__.'/'.$file,['bod_mnj_input_template.php','bod_mnj_workbook.php','raw_native_period.php','upb_bj_template_history.php','ods_upload_xml.php','report_artifact_cache.php','upb_bj_columns.php','upb_bj_group_tables.php','../dashboard/assets/input-templates/bod-mnj.ods','../composer.lock']);
  $key=reportArtifactKey([$period,json_encode($records,JSON_THROW_ON_ERROR)],$dependencies);
- return cachedReportArtifact('bod-mnj-monthly-download',$key,static function()use($conn,$period,$records,$year,$selected,$dependencies){
+ return cachedReportArtifact('bod-mnj-monthly-download',$key,static function()use($period,$records,$year,$selected,$dependencies){
  $previous=null;$previousMonth=0;$prefix=[];
  foreach($records as $record){
   $recordMonth=(int)substr($record['report_period'],5,2);if($recordMonth>=$selected)break;
@@ -469,7 +555,8 @@ function loadBodMnjMonthlyDownloadOds($conn,string $period): string {
   return buildBodMnjRawDataOds($record['report_period'],$native,$previous,$previousMonth);
   });$previousMonth=$recordMonth;
  }
- $native=loadBodMnjInputTemplateOds($conn,$period);
+ $latest=$records?json_decode($records[count($records)-1]['payload'],true,512,JSON_THROW_ON_ERROR):null;
+ $native=buildBodMnjInputFromRecord($period,$latest);
  return buildBodMnjRawDataOds($period,$native,$previous,$previousMonth);
  });
 }

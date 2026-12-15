@@ -10,16 +10,31 @@
     if(!parsedReportLayouts.has(name))parsedReportLayouts.set(name,global.XLSX.read(bytes,options));
     return clone(parsedReportLayouts.get(name));
   }
+  const pendingReportApiReads = new Map();
   async function fetchReportApi(url, options) {
-    let response;
-    try { response = await fetch(location.hostname.endsWith(".vercel.app") ? url.replace(/\.php(?=\?|$)/, "") : url, options); }
-    catch (_) {
-      throw new Error("Server API tidak dapat dihubungi. Periksa koneksi dan deployment backend.");
+    const share = (!options || Object.keys(options).every(key => ['cache','method','credentials','mode','redirect'].includes(key)))
+      && String(options?.method || 'GET').toUpperCase() === 'GET';
+    const target = location.hostname.endsWith('.vercel.app') ? url.replace(/\.php(?=\?|$)/, '') : url;
+    const key = share ? JSON.stringify([target,options || {}]) : null;
+    let pending = share ? pendingReportApiReads.get(key) : null;
+    if (!pending) {
+      pending = (async () => {
+        let response;
+        try { response = await fetch(target, options); }
+        catch (_) { throw new Error('Server API tidak dapat dihubungi. Periksa koneksi dan deployment backend.'); }
+        if (response.headers.get('content-type')?.includes('application/json') !== true) {
+          throw new Error('API laporan tidak mengembalikan JSON. Periksa route API dan log deployment.');
+        }
+        return response;
+      })();
+      if (share) {
+        pendingReportApiReads.set(key,pending);
+        const clear = () => { if (pendingReportApiReads.get(key) === pending) pendingReportApiReads.delete(key); };
+        pending.then(clear,clear);
+      }
     }
-    if (response.headers.get("content-type")?.includes("application/json") !== true) {
-      throw new Error("API laporan tidak mengembalikan JSON. Periksa route API dan log deployment.");
-    }
-    return response;
+    const response = await pending;
+    return share ? response.clone() : response;
   }
 
   // Supplied UPB finished-goods table, kept independent of report calculations.

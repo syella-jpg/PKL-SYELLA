@@ -63,9 +63,9 @@ echo "PASS Jan-Dec 2025 sales/promotion cumulative inputs to monthly output, mov
 
 // Exercise the actual loader with an in-memory query adapter, not a live database.
 class BodMnjSyntheticHistoryStore {
- public $rows;function __construct($rows){$this->rows=$rows;}
- function query($sql){return true;} // Schema calls are inert in this adapter.
- function prepare($sql){return new BodMnjSyntheticHistoryStatement($this,$sql);}
+ public $rows;public $readCount=0;public $schemaCount=0;function __construct($rows){$this->rows=$rows;}
+ function query($sql){$this->schemaCount++;return true;} // Schema calls are inert in this adapter.
+ function prepare($sql){$this->readCount++;return new BodMnjSyntheticHistoryStatement($this,$sql);}
 }
 class BodMnjSyntheticHistoryStatement {
  private $store;private $sql;private $args=[];
@@ -83,7 +83,9 @@ class BodMnjSyntheticHistoryResult {
  function fetch_all($mode){return $this->rows;}function fetch_assoc(){return $this->rows[0]??null;}
 }
 foreach(['2025-03','2025-04'] as $period){
- $output=loadBodMnjMonthlyDownloadOds(new BodMnjSyntheticHistoryStore($snapshots),$period);
+ $store=new BodMnjSyntheticHistoryStore($snapshots);
+ $output=loadBodMnjMonthlyDownloadOds($store,$period);
+ verifyNative($store->readCount===1&&$store->schemaCount===0,'Monthly loader reuses the source read once, with no redundant schema/record query');
  $table=upbBjTables(rawPeriodDocument($output))['BOD MNJ'];$cells=bodMnjInputCells($table);
  foreach(bodMnjDetailRowKeys($table) as $r=>$key)if($key==='SALES|GB 1'){
   for($m=1;$m<=(int)substr($period,5,2);$m++)verifyNative((float)$cells[$r][$m+3]->getAttributeNS(UPB_O,'value')===(float)(100+$m),'Full loader preserves SALES detail for '.$period.' month '.$m);
