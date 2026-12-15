@@ -36,11 +36,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     exit;
 }
 
+require_once __DIR__.'/../includes/report_request_diagnostics.php';
+$requestId=bin2hex(random_bytes(8));
+header('X-Report-Request-ID: '.$requestId);
+register_shutdown_function(static function()use($requestId,$endpoint){
+    $last=error_get_last();
+    $fatal=$last&&in_array($last['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true)?$last:null;
+    if($fatal||http_response_code()>=500)error_log(reportFailureDiagnostic($requestId,$endpoint,500,null,$fatal));
+});
+
 try {
     require $endpoint === 'upload'
         ? __DIR__ . '/../upload/upload.php'
         : __DIR__ . '/../dashboard/' . $endpoint . '.php';
 } catch (Throwable $error) {
+    error_log(reportFailureDiagnostic($requestId,$endpoint,500,$error));
     http_response_code(500);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => false, 'message' => 'API laporan gagal. Periksa konfigurasi database dan skema tabel TiDB.']);
