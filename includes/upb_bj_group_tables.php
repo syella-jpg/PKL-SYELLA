@@ -80,8 +80,19 @@ function upbBjGroupRecords(DOMElement $table,?array &$unmapped=null):array{
  }$flush(null);return $records;
 }
 function upbBjGroupRefRewrite(DOMDocument $doc,array $refs):void{
- foreach(upbBjTables($doc)as $table)foreach($table->getElementsByTagNameNS(UPB_T,'table-cell')as $cell){if(!$cell->hasAttributeNS(UPB_T,'formula'))continue;$f=$cell->getAttributeNS(UPB_T,'formula');foreach($refs as $sheet=>$mapping)foreach($mapping as $from=>$to)$f=str_replace(["['".$sheet."'.".$from."]",'['.$sheet.'.'.$from.']'],["['".$sheet."'.".$to."]",'['.$sheet.'.'.$to.']'],$f);$cell->setAttributeNS(UPB_T,'table:formula',$f);}
+ // Unrelated templates (including UPB DISTR) have no BJ references to move.
+ if(!$refs)return;
+ $xpath=new DOMXPath($doc);$xpath->registerNamespace('table',UPB_T);
+ // A live descendant NodeList rescans a large table on every iteration.
+ // Select only formula cells once, then update that fixed result set.
+ $formulas=$xpath->query('//table:table/table:table-row/table:table-cell[@table:formula]');
+ foreach($formulas as $cell){
+  $original=$cell->getAttributeNS(UPB_T,'formula');$f=$original;
+  foreach($refs as $sheet=>$mapping)foreach($mapping as $from=>$to)$f=str_replace(["['".$sheet."'.".$from."]",'['.$sheet.'.'.$from.']'],["['".$sheet."'.".$to."]",'['.$sheet.'.'.$to.']'],$f);
+  if($f!==$original)$cell->setAttributeNS(UPB_T,'table:formula',$f);
+ }
 }
+
 function upbBjFamilySummaryStart(array $cells):int{return upbBjGroupLayout($cells)['family'];}
 /** Normalize new monthly group tables to the canonical layout used by reports/guards. */
 function upbBjNormalizeGroupTables(DOMDocument $doc):void{
