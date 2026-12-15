@@ -3640,13 +3640,13 @@
     const range=X.decode_range(sheet["!ref"]),grid=X.sheet_to_json(sheet,{header:1,defval:"",raw:true,range:X.encode_range({s:{r:0,c:0},e:range.e})});
     const boundary=row=>row.some(v=>/^(?:UPB \(000\)|REVENUE KONIMEX|MCM KONIMEX|SALES MNJ|RATIO |MTM CONTRIBUTION|ACHIEVEMENT & GROWTH)/.test(norm(v)));
     const first=grid.findIndex(row=>row.some(v=>norm(v)==="UPB (000) KONIMEX"));if(first<0)return;
-    const source=grid.findIndex(row=>row.some(v=>/^REVENUE KONIMEX \(SELLING OUT\).*RP\.?\s*\(000\)$/.test(norm(v))));
+    const source=grid.findIndex(row=>row.some(v=>/^REVENUE KONIMEX \(SELLING IN\).*RP\.?\s*\(000\)$/.test(norm(v))));
     let header=-1,corporate=-1,sourceEnd=grid.length;
     if(source>=0){
       for(let r=source+1;r<grid.length;r++)if(boundary(grid[r])){sourceEnd=r;break;}
       for(let r=source+1;r<sourceEnd;r++)if(grid[r].some(v=>norm(v)==="PARAMETER")){header=r;break;}
       const parameter=header>=0?grid[header].findIndex(v=>norm(v)==="PARAMETER"):-1;
-      if(parameter>=0)for(let r=header+2;r<sourceEnd;r++)if(norm(grid[r][parameter])==="CORPORATE"){corporate=r;break;}
+      if(parameter>=0)for(let r=header+2;r<sourceEnd;r++)if(norm(grid[r][parameter])==="KORPORAT (GB, ETHICAL, IB)"){corporate=r;break;}
     }
     const year=Number(period.slice(0,4));
     const column=(group,kind)=>{
