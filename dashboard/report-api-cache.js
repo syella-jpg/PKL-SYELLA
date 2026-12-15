@@ -51,7 +51,8 @@
       const isAnalysisLock = url.searchParams.get('endpoint') === 'analysis_locks_api'
         || /\/analysis_locks_api(?:\.php)?$/.test(url.pathname);
       const isFileDetection = url.searchParams.get('endpoint') === 'upload_file_detection_api' || /\/upload_file_detection_api(?:\.php)?$/.test(url.pathname);
-      if (response.ok && !isAnalysisLock && !isFileDetection) invalidate();
+      const isUploadPrecheck = url.searchParams.get('endpoint') === 'upload_precheck_api' || /\/upload_precheck_api(?:\.php)?$/.test(url.pathname);
+      if (response.ok && !isAnalysisLock && !isFileDetection && !isUploadPrecheck) invalidate();
       return response;
     }
     if (!isReport) return nativeFetch(input, options);

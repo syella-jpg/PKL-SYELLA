@@ -22,6 +22,20 @@ if (!is_string($endpoint) || ($endpoint !== 'upload' && !in_array($endpoint, $en
     exit;
 }
 
+// Preflight must finish before loading endpoint dependencies or authentication.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (in_array($origin, ['null','http://127.0.0.1:8000','http://localhost:8000'], true)) {
+        header('Access-Control-Allow-Origin: '.$origin);
+        header('Vary: Origin');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization');
+        header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+        header('Access-Control-Max-Age: 86400');
+    }
+    http_response_code(204);
+    exit;
+}
+
 try {
     require $endpoint === 'upload'
         ? __DIR__ . '/../upload/upload.php'

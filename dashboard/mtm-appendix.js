@@ -96,7 +96,7 @@
   const result=X.utils.book_new();X.utils.book_append_sheet(result,target,'LAPORAN '+access.division());
   return result;
  };
- global.writeMtmOds=function(workbook){
+ global.writeMtmOds=function(workbook,options={}){
   workbook=global.scopeDivisionReport(workbook);
   workbook=global.prepareEthicalDownloadLayout?.(workbook)||workbook;
   const X=global.XLSX,buffer=X.write(workbook,{type:'array',bookType:'ods',cellStyles:true});
@@ -139,7 +139,7 @@
   const cellStyles=Array.from(styles,([name,parent])=>'<style:style style:name="'+name+'" style:family="table-cell" style:parent-style-name="'+parent+'" style:data-style-name="NMTMPercent1"/>').join('');
   xml=xml.replace('</office:automatic-styles>',numberStyle+cellStyles+'</office:automatic-styles>');
   X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
-  const output=X.CFB.write(zip,{type:'array',fileType:'zip',compression:true});
+  const output=X.CFB.write(zip,{type:'array',fileType:'zip',compression:options.compression!==false});
   return Uint8Array.from(output).buffer;
  };
  global.saveMtmOds=function(workbook,filename){

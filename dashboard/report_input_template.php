@@ -106,10 +106,10 @@ try {
         $conn=openReportConnection();
         try{$record=findUpbDistrInput($conn,$period,$section);}finally{$conn->close();}
         $saved=$record?base64_decode($record['base64'],true):null;
-        $bytes=$section==='UPB DISTR'?buildUpbDistrInputTemplateOds($period,$saved?:null):buildDataParetoUpbTemplateOds($period,$saved?:null);
+        $bytes=loadUpbDistrDownloadArtifact($period,$section,$saved?:null);
         header('Content-Type: application/vnd.oasis.opendocument.spreadsheet');
         header('Content-Disposition: attachment; filename="Template_'.$section.'_'.$period.'.ods"');
-        header('Cache-Control: no-store');echo protectRawNativePeriod($bytes,$period);return;
+        header('Cache-Control: no-store');echo $bytes;return;
     }
     if ($section === 'UPB non BJ') {
         require_once __DIR__.'/../includes/upb_non_bj_input_template.php';

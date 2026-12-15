@@ -24,6 +24,14 @@
  if(!can('action:tm-transfer')){const rule=document.createElement('style');rule.textContent='.note-to-tm-bod{display:none!important}';document.head.append(rule);}
  const originalGet=Storage.prototype.getItem;
  Storage.prototype.getItem=function(key){if(this===localStorage&&restricted()&&/^konimex_/.test(key)&&key!=='konimex_report_revision')return null;return originalGet.call(this,key);};
+ function createLocalReadQueue(limit=2){
+  let active=0;const waiting=[];
+  const drain=()=>{while(active<limit&&waiting.length){const job=waiting.shift();active++;Promise.resolve().then(job.task).then(job.resolve,job.reject).finally(()=>{active--;drain();});}};
+  return task=>new Promise((resolve,reject)=>{waiting.push({task,resolve,reject});drain();});
+ }
+ // Share the local read budget with an embedded report builder when accessible.
+ let localQueueHost=g;try{if(g.top&&g.top.location.href)localQueueHost=g.top;}catch{}
+ const localReadQueue=localQueueHost.PortalLocalReadQueue||(localQueueHost.PortalLocalReadQueue=createLocalReadQueue());
  const original=g.fetch;
  g.fetch=function(input,options={}){
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
@@ -31,7 +39,10 @@
    const headers=new Headers(options.headers||input?.headers||{}),token=session()?.uploadToken;if(token&&!headers.has('Authorization'))headers.set('Authorization','Bearer '+token);
    options={...options,headers};
   }
-  const requestToken=session()?.uploadToken;return Promise.resolve(original.call(this,input,options)).then(response=>{if(response?.status===401&&requestToken&&session()?.uploadToken===requestToken&&/\/(?:api|dashboard|upload)\//.test(url.pathname)){sessionStorage.removeItem('konimex_login_user');location.replace('../login/login.html');}return response;});
+  const requestToken=session()?.uploadToken;
+  const read=()=>{if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');return original.call(this,input,options);};
+  const local=location.protocol==='file:'&&['127.0.0.1','localhost'].includes(url.hostname)&&String(options.method||input?.method||'GET').toUpperCase()==='GET'&&/\/(?:api|dashboard)\//.test(url.pathname);
+  return (local?localReadQueue(read):Promise.resolve(read())).then(response=>{if(response?.status===401&&requestToken&&session()?.uploadToken===requestToken&&/\/(?:api|dashboard|upload)\//.test(url.pathname)){sessionStorage.removeItem('konimex_login_user');location.replace('../login/login.html');}return response;});
  };
  const xhrOpen=XMLHttpRequest.prototype.open,xhrSend=XMLHttpRequest.prototype.send;
  XMLHttpRequest.prototype.open=function(method,url,...args){this.portalReportRequest=/\/(?:api|dashboard|upload)\//.test(new URL(url,location.href).pathname);return xhrOpen.call(this,method,url,...args);};

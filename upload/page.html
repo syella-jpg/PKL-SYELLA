@@ -122,7 +122,7 @@
   #protectionWarning { position:fixed; inset:0; margin:auto; max-height:calc(100dvh - 40px); overflow:auto; }
   #protectionWarning::backdrop { background:rgba(15,23,42,.45); }
 </style>
-<script src="../dashboard/portal-access.js?v=login-required-20261207"></script>
+<script src="../dashboard/portal-access.js?v=local-read-queue-20261215"></script>
 <script defer src="../dashboard/download-progress.js?v=control-bar-20261204"></script>
 </head>
 <body data-loading-layout="upload">
@@ -242,16 +242,17 @@
 <script src="upload-access.js?v=cost-saving-20261201"></script>
 <script src="file-detection.js?v=monthly-v3-cost-saving-20261201"></script>
 <script src="template-protection.js?v=20261127-arraybuffer-fix"></script>
+<script src="workbook-reader.js?v=read-once-20261215"></script>
 <script src="precheck-client.js?v=20261127"></script>
 <script src="workbook-detection-reader.js?v=ods-preview-20261116"></script>
 <script src="ib-rate-field.js?v=20261203"></script>
-<script src="../dashboard/report-api-cache.js?v=export-scope-20261210"></script>
+<script src="../dashboard/report-api-cache.js?v=readonly-precheck-20261215"></script>
 <script src="../dashboard/assets/sheetjs/xlsx-0.20.3.full.min.js"></script>
 <script src="../dashboard/unit-sell-out-targets.js?v=ib-sell-in-follows-out-20261104"></script>
 <script src="../dashboard/bod-kx-sell-in.js?v=ib-revenue-sync-20261109"></script>
-<script src="../dashboard/mtm-appendix.js?v=ytd-idr-qty-20261103"></script>
+<script src="../dashboard/mtm-appendix.js?v=export-pipeline-20261215"></script>
 <script src="../dashboard/report-formula-patterns.js?v=export-formulas-20261208"></script>
-<script src="../dashboard/report-templates.js?v=parallel-mnj-20261210"></script>
+<script src="../dashboard/report-templates.js?v=export-pipeline-20261215"></script>
 <script>
   /* ================= PENGATURAN (isi sesuai kebutuhan) ================= */
   // Saat dibuka dengan file://, ETHICAL tetap dikirim ke server lokal agar
@@ -347,6 +348,7 @@
     if (!$("bagianWrap").contains(event.target)) closeSectionOptions();
   });
 
+  const uploadWorkbookReader=window.UploadWorkbookReader.create(XLSX);
   function updateTemplateDownload() {
     const section = selectedSection().trim(), period = periodSelect.value;
     const visible = ["COST SAVING", "complaint - Accident", "BRANCH AVAILABILITY", "DOI", "NEAR ED", "BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB non BJ", "UPB BJ kx", "MNJ", "TARGET REVENUE", "IB", "MTM", "BIAYA", "UNIT & Revenue", "REVENUE VERSI EDP MNJ", "TARGET UNIT SELL OUT", "ETHICAL", "BOD KX Sell In"].includes(section);
@@ -436,7 +438,7 @@
   // Hanya nilai pada kolom REV TOTAL yang dipertahankan.
   async function processRevenueSO(file) {
     if (!window.XLSX) throw new Error("Komponen pembaca spreadsheet gagal dimuat.");
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    const workbook = await uploadWorkbookReader.read(file,{ type: "array", cellDates: false });
     const records = [];
     const labelRules = [
       [/^TOTAL\s+GB\s*(\d+)$/i, (m) => ({ code: "gb" + m[1], label: "TOTAL GB " + m[1] })],
@@ -489,7 +491,7 @@
   // ejaan "NOPEMBER"; urutan bulan mengikuti kolom Jan–Des pada workbook.
   async function processTargetRevenue(file) {
     if (!window.XLSX) throw new Error("Komponen pembaca spreadsheet gagal dimuat.");
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    const workbook = await uploadWorkbookReader.read(file,{ type: "array", cellDates: false });
     if (/^KONIMEX_UNIT_REVENUE_V[1-3]$/.test(String(workbook.Sheets._TEMPLATE?.A1?.v || ""))) return null;
     const rows = [];
     let sourceYear = null;
@@ -562,7 +564,7 @@
   // Cari header dan baris dari isinya agar posisi baris dapat berubah.
   async function processEdpTarget(file, targetYear) {
     if (!window.XLSX) throw new Error("Komponen pembaca spreadsheet gagal dimuat.");
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    const workbook = await uploadWorkbookReader.read(file,{ type: "array", cellDates: false });
     const months = [
       ["JANUARI", "JAN"], ["FEBRUARI", "FEB"], ["MARET", "MAR"], ["APRIL", "APR"],
       ["MEI", "MAY"], ["JUNI", "JUN"], ["JULI", "JUL"], ["AGUSTUS", "AGT", "AGU", "AUG"],
@@ -638,7 +640,7 @@
   // use only the block under the matching TARGET SELL OUT YYYY heading.
   async function processSellOutTarget(file) {
     if (!window.XLSX) throw new Error("Komponen pembaca spreadsheet gagal dimuat.");
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+    const workbook = await uploadWorkbookReader.read(file,{ type: "array", cellDates: false });
     const monthAliases = [
       ["JANUARI", "JAN"], ["FEBRUARI", "FEB"], ["MARET", "MAR"], ["APRIL", "APR"],
       ["MEI", "MAY"], ["JUNI", "JUN"], ["JULI", "JUL"], ["AGUSTUS", "AGT", "AGU", "AUG"],
@@ -762,7 +764,7 @@
     const panel=$("protectionWarning");if(panel.open)panel.close();
     if(!file||!selectedSection()||!periodSelect.value)return;
     try {
-      if(!protectionReads.has(file))protectionReads.set(file,file.arrayBuffer().then(bytes=>window.TemplateProtection.read(bytes,window.XLSX)));
+      if(!protectionReads.has(file))protectionReads.set(file,uploadWorkbookReader.bytes(file).then(bytes=>window.TemplateProtection.read(bytes,window.XLSX)));
       const sheets=await protectionReads.get(file);
       if(revision!==protectionRevision||chosen!==file||precheckGate.getState()==="rejected")return;
       const issues=window.TemplateProtection.issues(sheets,selectedSection(),periodSelect.value);
@@ -895,7 +897,7 @@
   }
 
   async function parseBiayaPreview(file) {
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellFormula: true, cellNF: true });
+    const workbook = await uploadWorkbookReader.read(file,{ type: "array", cellFormula: true, cellNF: true });
     const sheet = workbook.Sheets[workbook.SheetNames.find((name) => {
       const cell = workbook.Sheets[name]?.E3;
       return Number(cell?.v) === Number(periodSelect.value.slice(0, 4));
@@ -1005,7 +1007,7 @@
     setBusy(true);
     try {
       if (selectedSection() === "TARGET REVENUE") {
-        const probe = XLSX.read(await chosen.arrayBuffer(), {type:"array", bookSheets:false});
+        const probe = await uploadWorkbookReader.read(chosen,{type:"array", bookSheets:false});
         if (probe.Sheets._TEMPLATE?.A1?.v === "KONIMEX_TARGET_REVENUE_V1") {
           const body = new FormData();
           body.append("file", chosen); body.append("period", periodSelect.value);
@@ -1152,7 +1154,7 @@
         return;
       }
       if(selectedSection() === "MTM"){
-        const candidate=XLSX.read(await chosen.arrayBuffer(),{type:'array',cellStyles:true});
+        const candidate=await uploadWorkbookReader.read(chosen,{type:'array',cellStyles:true});
         if(window.isMtmAppendix(candidate)){
           const saved=await uploadMtmAppendix(chosen,periodSelect.value);
           barFill.style.width="100%";
@@ -1182,7 +1184,7 @@
         // The server validates both the new shared source and older Ethical files.
         ethicalData = { year: Number(periodSelect.value.slice(0,4)) };
       } else if (isEdpMnjRevenue) {
-        const candidateWorkbook = XLSX.read(await chosen.arrayBuffer(), { type: "array", cellDates: false });
+        const candidateWorkbook = await uploadWorkbookReader.read(chosen,{ type: "array", cellDates: false });
         const hasRawEthicalSheets = candidateWorkbook.SheetNames.some((name) => /^PRODUK\s+(?:NAS|PID|PE_1|PE_2)$/i.test(name.trim()));
         if (hasRawEthicalSheets) {
           ethicalData = await readEthicalHjpData(chosen);

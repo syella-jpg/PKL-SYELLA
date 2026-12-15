@@ -55,3 +55,20 @@ function validateUpbDistrDocument(DOMDocument $doc,string $period,string $sectio
         $info=distrMonthInfo($table);if(count($info)!==count(DISTR_GROUPS)||array_diff(DISTR_GROUPS,array_keys($info)))throw new InvalidArgumentException('Pertahankan judul, header Nama Produk, dan SUB TOTAL untuk GB 1–6, ETHICAL, serta NON KONIMEX.');
     }
 }
+
+/** Cache only derived templates after the caller reads the current source and permissions. */
+function loadUpbDistrDownloadArtifact(string $period,string $section,?string $saved): string {
+    require_once __DIR__.'/report_artifact_cache.php';
+    require_once __DIR__.'/raw_native_period.php';
+    $dependencies=array_map(static fn($name)=>__DIR__.'/'.$name,[
+        'upb_distr_input_store.php','upb_distr_input.php','upb_distr_customization.php',
+        'data_pareto_upb_formulas.php','raw_native_period.php','raw_template_protection.php',
+        'upb_bj_template_history.php','upb_bj_group_tables.php','upb_bj_columns.php','ods_upload_xml.php',
+        '../dashboard/assets/input-templates/upb-distr-raw.ods','../dashboard/assets/input-templates/upb-distr-report.ods'
+    ]);
+    $key=reportArtifactKey([$period,$section,$saved??'',rawTemplatePassword()],$dependencies);
+    return cachedReportArtifact('distributor-template-download',$key,static function()use($period,$section,$saved){
+        $bytes=$section==='UPB DISTR'?buildUpbDistrInputTemplateOds($period,$saved):buildDataParetoUpbTemplateOds($period,$saved);
+        return protectRawNativePeriod($bytes,$period);
+    });
+}
