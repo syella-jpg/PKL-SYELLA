@@ -752,8 +752,19 @@
   };
 
   global.formatBodMnjDownloadNumbers = function (sheet) {
+    const years=new Set(),X=global.XLSX.utils,norm=v=>String(v??'').trim().toUpperCase();
+    const rows=X.sheet_to_json(sheet,{header:1,defval:''});
+    rows.forEach((row,r)=>{
+      const monthly=norm(row[3])==='JAN'&&/^(DEC|DES)$/.test(norm(row[14]));
+      row.forEach((v,c)=>{
+        if(!/^20\d{2}$/.test(String(v))||sheet[X.encode_cell({r,c})]?.f)return;
+        const above=norm(rows[r-1]?.[c]);
+        if(monthly||/^(?:TOTAL REALISASI|TARGET|TAHUN)$/.test(above))years.add(X.encode_cell({r,c}));
+      });
+    });
     for (const [address, cell] of Object.entries(sheet)) {
       if (!/^[A-Z]+\d+$/.test(address) || !cell || global.XLSX.utils.decode_cell(address).c < 2 || String(cell.z || "").includes("%")) continue;
+      if(years.has(address)){cell.z='0';delete cell.w;continue;}
       const rowYear = String(sheet["B" + (global.XLSX.utils.decode_cell(address).r + 1)]?.v ?? "").match(/\b20\d{2}\b/);
       if (rowYear && Number(cell.v) === Number(rowYear[0])) continue;
       if (typeof cell.v === "string" && /^-?\d+(?:\.\d+)?$/.test(cell.v.trim())) { cell.v = Number(cell.v); cell.t = "n"; }
@@ -5591,6 +5602,7 @@
     global.completeReportFormulaPatterns?.(workbook,workbook.reportPeriod);
     global.fillEmptyReportNumbers(workbook);
     global.fillSimulationReportFormulas(workbook);
+    if(workbook.Sheets['BOD MNJ'])global.formatBodMnjDownloadNumbers(workbook.Sheets['BOD MNJ']);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.fillSimulationNativeZeros(workbook,zip);
     global.addReportTableBorders(zip,workbook);
