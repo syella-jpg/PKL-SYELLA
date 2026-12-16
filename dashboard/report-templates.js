@@ -5596,6 +5596,52 @@
     xml=xml.replace('</office:automatic-styles>',definitions+'</office:automatic-styles>');
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   };
+  // Header alignment in the final ODS only; data cells and dimensions stay native.
+  global.centerReportDownloadHeaders=function(zip,workbook){
+    const X=global.XLSX,sheet=workbook.Sheets.LAPORAN,entry=X.CFB.find(zip,'content.xml');
+    if(!sheet||!entry)return;
+    const rows=X.utils.sheet_to_json(sheet,{header:1,defval:'',raw:true}),headers=new Set();
+    rows.forEach((row,r)=>{
+      if(row.some(v=>['PARAMETER','UNIT BISNIS','BUSINESS UNIT','BAGIAN'].includes(String(v??'').trim().toUpperCase()))){headers.add(r);headers.add(r+1);}
+    });
+    if(!headers.size)return;
+    let xml=new TextDecoder().decode(entry.content),definitions='';const styles=new Map(),baseStyles=new Map();
+    const stylesEntry=X.CFB.find(zip,'styles.xml');
+    for(const source of [stylesEntry?new TextDecoder().decode(stylesEntry.content):'',xml])for(const m of source.matchAll(/<style:style\b[^>]*?(?:\/>|>[\s\S]*?<\/style:style>)/g)){
+      const name=m[0].match(/style:name="([^"]+)"/)?.[1];if(name)baseStyles.set(name,m[0]);
+    }
+    const centeredStyle=(parent,name)=>{
+      // Calc does not reliably inherit one automatic style from another.
+      // Copy the complete style so borders, number formats and fonts survive.
+      let definition=baseStyles.get(parent)||'<style:style style:name="Default" style:family="table-cell"/>';
+      definition=definition.replace(/style:name="[^"]*"/,'style:name="'+name+'"');
+      if(/\/\s*>$/.test(definition))definition=definition.replace(/\/\s*>$/,'></style:style>');
+      for(const [element,attribute,value]of [['table-cell-properties','style:vertical-align','middle'],['paragraph-properties','fo:text-align','center']]){
+        const pattern=new RegExp('<style:'+element+'\\b[^>]*>');
+        if(pattern.test(definition))definition=definition.replace(pattern,tag=>tag.replace(new RegExp('\\s+'+attribute+'="[^"]*"'),'').replace(/\/?>$/,end=>' '+attribute+'="'+value+'"'+end));
+        else definition=definition.replace('</style:style>','<style:'+element+' '+attribute+'="'+value+'"/></style:style>');
+      }
+      return definition;
+    };
+    xml=xml.replace(/<table:table\b[^>]*>[\s\S]*?<\/table:table>/g,table=>{
+      if(!/\btable:name="LAPORAN"/.test(table.slice(0,table.indexOf('>')+1)))return table;
+      let row=0;
+      return table.replace(/<table:table-row\b[^>]*?(?:\/>|>[\s\S]*?<\/table:table-row>)/g,line=>{
+        const r=row;row+=Number(line.match(/table:number-rows-repeated="(\d+)"/)?.[1]||1);if(!headers.has(r))return line;
+        let column=0;
+        return line.replace(/<table:(?:table-cell|covered-table-cell)\b[^>]*>/g,tag=>{
+          const c=column;column+=Number(tag.match(/table:number-columns-repeated="(\d+)"/)?.[1]||1);
+          if(c<2||tag.startsWith('<table:covered'))return tag;
+          const parent=tag.match(/table:style-name="([^"]*)"/)?.[1]||'';
+          if(!styles.has(parent)){const name='ReportHeaderCentered'+styles.size;styles.set(parent,name);definitions+=centeredStyle(parent,name);}
+          return tag.replace(/\s+table:style-name="[^"]*"/,'').replace(/\/?>$/,end=>' table:style-name="'+styles.get(parent)+'"'+end);
+        });
+      });
+    });
+    if(!styles.size)return;
+    xml=xml.replace('</office:automatic-styles>',definitions+'</office:automatic-styles>');
+    X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
+  };
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
     const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
@@ -5609,6 +5655,7 @@
     global.fillSimulationNativeZeros(workbook,zip);
     global.addReportTableBorders(zip,workbook);
     global.formatBodNonProductThousands(zip,workbook);
+    global.centerReportDownloadHeaders(zip,workbook);
     return Uint8Array.from(X.CFB.write(zip,{type:'array',fileType:'zip',compression:true})).buffer;
   };
 })(window);
