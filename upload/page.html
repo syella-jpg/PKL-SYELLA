@@ -394,7 +394,7 @@
       }
       const url = URL.createObjectURL(blob), link = document.createElement("a");
       finishDownload.complete?.();
-      link.href = url; link.download = (section === "BOD MNJ" ? "Raw_Data_Bulanan_" : blankTemplate ? "Kerangka_Kosong_" : "Template_") + section + "_" + period + (["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? ".ods" : ".xlsx");
+      link.href = url; link.download = (section === "BOD MNJ" ? "Raw_Data_Bulanan_" : blankTemplate ? "Kerangka_Kosong_" : "Template_") + (section === "UNIT & Revenue" ? "Realisasi selling out" : section) + "_" + period + (["BOD MNJ", "SERVICE LEVEL", "DAFTAR", "LAUNCH", "BOD JML SDM", "BOD BI.Opr & BOD BI.SDM", "UPB DISTR", "DATA PARETO UPB", "UPB BJ kx", "UPB non BJ"].includes(section) ? ".ods" : ".xlsx");
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (blankTemplate) setMsg("Kerangka kosong berhasil diunduh. Setiap bulan memiliki tabel ETHICAL, GB 1–6, International Business Food dan Farma, Marketing Ekstraksi Solonat, dan KODC. Isian lama tidak dimuat dan data tersimpan tetap utuh.", "ok");
     } catch (error) { setMsg(error.name === "AbortError" ? "Unduhan melewati batas waktu 2 menit. Periksa server lokal, lalu coba kembali." : (error.message || "Template gagal diunduh."), "error"); }
