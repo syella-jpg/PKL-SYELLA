@@ -925,6 +925,18 @@
     }
   };
 
+  // BOD may load in isolation before the EDP sheet exists. Reapply only its
+  // dependent ETHICAL calculations after both final sheets have been committed.
+  global.refreshEdpEthicalCalculations = function (workbook, period) {
+    if (!workbook.Sheets["BOD MNJ"] || !workbook.Sheets["REVENUE EDP MNJ"]) return;
+    const year=Number(period.slice(0,4));
+    global.fillEdpEthicalCost2025(workbook,period,year-1);
+    global.fillEdpEthicalCost2025(workbook,period,year);
+    global.fillEdpEthicalBudget(workbook,period);
+    global.fillEdpMcmEthical(workbook);
+    global.fillReportMcmEthicalPrior(workbook,year-1);
+  };
+
   global.fillEdpEthicalBudget = function (workbook, period) {
     const year = Number(period.slice(0, 4));
     for (const targetYear of [year - 1, year]) {
