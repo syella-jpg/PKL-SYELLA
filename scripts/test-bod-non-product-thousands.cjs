@@ -13,5 +13,5 @@ assert(xml.includes('office:value="1000"'));
 assert(xml.includes('table:formula='));
 assert.equal(JSON.stringify(book),before);
 const out=X.read(X.CFB.write(zip,{type:'array',fileType:'zip'}),{type:'array',cellFormula:true});
-assert.equal(out.Sheets['BOD MNJ'].C3.v,1000);assert.equal(out.Sheets['BOD MNJ'].C5.v,0.5);assert.equal(out.Sheets['BOD MNJ'].C3.f,'SUM(D3:O3)');
+assert.equal(out.Sheets['BOD MNJ'].C3.v,1000000);assert.equal(out.Sheets['BOD MNJ'].C5.v,0.5);assert.equal(out.Sheets['BOD MNJ'].C3.f,'(SUM(D3:O3))*1000');
 console.log('PASS export amounts divided by 1000; SUM formula, percentage and original input workbook preserved.');

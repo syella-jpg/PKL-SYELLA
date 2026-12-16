@@ -5566,6 +5566,32 @@
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   };
   // Export-only scaling of non-product amounts; the calculation workbook stays intact.
+  global.formulaBodNonProductTotals=function(sheet){
+    const X=global.XLSX.utils,rows=X.sheet_to_json(sheet,{header:1,defval:'',raw:true});
+    const norm=v=>String(v??'').trim().toUpperCase();
+    rows.forEach((row,start)=>{
+      if(!row.some(v=>norm(v).startsWith('BIAYA NON PRODUCT')))return;
+      let target,actual;
+      for(let r=start+2;r<Math.min(start+6,rows.length);r++){
+        const label=norm(rows[r][1]);
+        if(label==='TARGET')target=r;
+        if(['AKTUAL','ACTUAL'].includes(label))actual=r;
+        if(!['TARGET','AKTUAL','ACTUAL'].includes(label))continue;
+        const first='D'+(r+1),last='O'+(r+1),address='P'+(r+1);
+        let total=0;for(let c=3;c<=14;c++){const value=sheet[X.encode_cell({r,c})]?.v;if(typeof value==='number'&&Number.isFinite(value))total+=value;}
+        sheet[address]={...(sheet[address]||{}),t:'n',v:total,f:'SUM('+first+':'+last+')'};
+        delete sheet[address].w;delete sheet[address].F;
+      }
+      if(target===undefined||actual===undefined)return;
+      for(let r=start+2;r<Math.min(start+6,rows.length);r++)if(norm(rows[r][1])==='%'){
+        const denominator=sheet['P'+(target+1)].v,numerator=sheet['P'+(actual+1)].v,address='P'+(r+1);
+        sheet[address]={...(sheet[address]||{}),t:'n',v:denominator?numerator/denominator:0,f:'IFERROR(P'+(actual+1)+'/P'+(target+1)+',0)',z:'0.00%'};
+        delete sheet[address].w;delete sheet[address].F;
+      }
+      const range=X.decode_range(sheet['!ref']);range.e.c=Math.max(range.e.c,15);sheet['!ref']=X.encode_range(range);
+    });
+  };
+
   global.formatBodNonProductThousands=function(zip,workbook){
     const X=global.XLSX,sheet=workbook.Sheets['BOD MNJ'],entry=X.CFB.find(zip,'content.xml');
     if(!sheet||!entry)return;
@@ -5591,15 +5617,17 @@
           if(!styles.has(parent)){const name='BodNonProductThousands'+styles.size;styles.set(parent,name);definitions+='<style:style style:name="'+name+'" style:family="table-cell"'+(parent?' style:parent-style-name="'+parent+'"':'')+' style:data-style-name="BodNonProductThousandsNumber"/>';}
           const tag=cell.match(/^<[^>]*>/)[0];let open=tag.replace(/\s+table:style-name="[^"]*"/,'').replace(/\/?>$/,end=>' table:style-name="'+styles.get(parent)+'"'+end);
           const value=Number(tag.match(/office:value="([^"]*)"/)?.[1]);
-          open=open.replace(/office:value="[^"]*"/,'office:value="'+(value/1000)+'"');
-          // Local row sums/counts already refer to scaled cells. Other formulas
-          // must convert their original result to the report's thousands unit.
+          // YTD and TOTAL retain original units: 1000 times the previous export.
+          // Monthly amounts keep their established thousands conversion.
+          const summary=col===2||col===15,exportValue=summary?value:value/1000;
+          open=open.replace(/office:value="[^"]*"/,'office:value="'+exportValue+'"');
           open=open.replace(/table:formula="([^"]*)"/, (attribute,formula)=>{
             const refs=[...formula.matchAll(/\.([A-Z]+)(\d+)/g)];
             const local=refs.length&&refs.every(m=>Number(m[2])===at+1)&&!formula.includes('!');
+            if(summary)return local?'table:formula="of:=('+formula.replace(/^(?:of:)?=/,'')+')*1000"':attribute;
             return local?attribute:'table:formula="of:=('+formula.replace(/^(?:of:)?=/,'')+')/1000"';
           });
-          return (open+cell.slice(tag.length)).replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+(value/1000).toLocaleString('en-US',{maximumFractionDigits:0})+'</text:p>');
+          return (open+cell.slice(tag.length)).replace(/<text:p\b[^>]*>[\s\S]*?<\/text:p>/,'<text:p>'+exportValue.toLocaleString('en-US',{maximumFractionDigits:0})+'</text:p>');
         });
       });
     });
@@ -5687,7 +5715,12 @@
     global.fillSimulationReportFormulas(workbook);
     // Rebind ratios after export row removal so stale template formulas cannot survive.
     if(/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(workbook.reportPeriod||''))global.fillUpbKonimexRatios(workbook,workbook.reportPeriod);
-    if(workbook.Sheets['BOD MNJ'])global.formatBodMnjDownloadNumbers(workbook.Sheets['BOD MNJ']);
+    if(workbook.Sheets['BOD MNJ']){
+      global.formatBodMnjDownloadNumbers(workbook.Sheets['BOD MNJ']);
+      global.formulaBodNonProductTotals(workbook.Sheets['BOD MNJ']);
+      if(/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(workbook.reportPeriod||''))
+        global.fillMcmCorporateIncludingPrior(workbook,Number(workbook.reportPeriod.slice(0,4))-1);
+    }
     workbook=global.omitMtmDownloadSheet(workbook);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook,{compression:false}),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.fillSimulationNativeZeros(workbook,zip);
