@@ -3,7 +3,7 @@
 function tmBodFullView(): bool {
     if (!in_array(reportRoleUser(), ['admin 1','admin 2','test 1'], true)) return false;
     foreach (portalFeatureCatalog() as $key => $feature) {
-        if (str_starts_with($key, 'dashboard:') && $key !== 'dashboard:department' && !reportPermission($key)) return false;
+        if (str_starts_with($key, 'dashboard:') && !in_array($key,['dashboard:department','dashboard:near-ed'],true) && !reportPermission($key)) return false;
     }
     return true;
 }
@@ -37,6 +37,7 @@ function tmBodVisibleIds(array $template): array {
         elseif (str_contains($label,'UPB KX')) $feature = 'upb-konimex';
         elseif (str_contains($label,'UPB MNJ')) $feature = 'upb-mnj';
         elseif (str_contains($label,'DOI FINISHED')) $feature = 'doi-finished';
+        elseif (str_contains($label,'STOK NEAR ED')) $feature = 'near-ed';
         elseif (str_contains($label,'BRANCH AVAILABILITY')) $feature = 'branch-availability';
         elseif (str_contains($label,'COST SAVING')) $feature = 'cost-saving';
         elseif (str_contains($label,'SERVICE LEVEL')) $feature = 'service-level';

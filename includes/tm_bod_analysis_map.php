@@ -4,6 +4,7 @@ function tmBodAnalysisDestination(string $report,string $tab): ?string {
     if(trim($report)==='UPB MNJ (RP)')return 'UPB MNJ';
     if(trim($report)==='Service Level')return 'Service Level Kx to MNJ';
     $maps=[
+      'NEAR ED'=>['FARMA'=>'Stok Near ED FG Kx & MNJ - FARMA','HEC'=>'Stok Near ED FG Kx & MNJ - HEC','GB 5'=>'Stok Near ED FG Kx & MNJ – GB 5','GB 6'=>'Stok Near ED FG Kx & MNJ – GB 6'],
       'Revenue Konimex Selling Out (RP)'=>['Corporate'=>'KX Revenue Selling Out (Rp)','Pharma'=>'Revenue Divisi Farma (Rp)','HCE'=>'HEC Revenue (Rp)','Food'=>'GB 5 Revenue (Rp)|GB 6 Revenue (Rp)','MTM'=>'KX Revenue - MTM','Ethical'=>'Ethical Revenue Selling Out (Rp)','International Business'=>'IB Revenue (Rp) IB','IB'=>'IB Revenue (Rp) IB'],
       'Revenue Konimex Selling In (RP)'=>['Korporat'=>'KX Revenue Selling In (Rp)','Ekspor'=>'IB Revenue (Rp) IB'],
       'MCM Konimex Sell In (RP)'=>['Pharma'=>'Rasio Biaya & Rasio MCM Farma','HCE'=>'Rasio Biaya & Rasio MCM HEC','Food'=>'Rasio Biaya & Rasio MCM GB 5|Rasio Biaya & Rasio MCM GB 6','Ethical'=>'Rasio Biaya & Rasio MCM ETHICAL','EBITDA IB'=>'Rasio Biaya & EBITDA IB'],
@@ -27,7 +28,8 @@ function tmBodAnalysisTargetIds(array $template,string $report,string $tab): arr
     if(trim($report)==='Revenue Konimex Selling Out (RP)'&&in_array($tab,['Pharma','HCE','Ethical'],true)){
         return tmBodExactAnalysisTargetIds($template,tmBodAnalysisDestination($report,$tab));
     }
-    if(in_array(trim($report),['UPB Konimex (RP)','UPB MNJ (RP)','Service Level'],true)){
+    if(in_array(trim($report),['UPB Konimex (RP)','UPB MNJ (RP)','Service Level','NEAR ED'],true)){
+        if(tmBodAnalysisDestination($report,$tab)===null)throw new InvalidArgumentException('Tab NEAR ED tidak valid.');
         return tmBodExactAnalysisTargetIds($template,tmBodAnalysisDestination($report,$tab));
     }
     return $template['routes'][$report.'|'.$tab]??[];

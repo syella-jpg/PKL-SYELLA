@@ -22,11 +22,11 @@ for(const name of fs.readdirSync('dashboard').filter(n=>n.endsWith('.html'))){
  else assert.fail('Monthly dashboard not wired '+name);
  for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=/.test(match[1])&&match[2].trim())new vm.Script(match[2],{filename:name});
 }
-assert.equal(common,21);assert.equal(total,23);
+assert.equal(common,22);assert.equal(total,24);
 user='food';assert.equal(page().win.DashboardPeriod.restore('2026-12'),'2026-12','Accounts stay isolated');page().change({target:{id:'period',value:'2025-11'}});assert.equal(page().win.DashboardPeriod.restore('2026-12'),'2025-11');
 user='admin 2';assert.equal(page().win.DashboardPeriod.restore('2026-12'),'2026-06');
 p=page();p.change({target:{id:'other',value:'2026-10'}});assert.equal(p.win.DashboardPeriod.restore('2026-12'),'2026-06');
 for(const value of ['2026-13','garbage','2024-01','2026-00']){p.win.DashboardPeriod.remember(value);assert.equal(p.win.DashboardPeriod.restore('2026-12'),'2026-06');}
 saved.set('corporate_dashboard_period_v1:admin 2','2027-01');assert.equal(page().win.DashboardPeriod.restore('2026-12'),'2026-12','Future month cannot blank the selector');
 assert.equal(page(true).win.DashboardPeriod.restore('2026-12'),'2026-12');page(true).win.DashboardPeriod.remember('2026-06');
-console.log('PASS all 23 monthly dashboards: June persists through refresh/navigation, account isolation, previous years, invalid/future values and blocked storage; inline scripts compile.');
+console.log('PASS all 24 monthly dashboards: June persists through refresh/navigation, account isolation, previous years, invalid/future values and blocked storage; inline scripts compile.');

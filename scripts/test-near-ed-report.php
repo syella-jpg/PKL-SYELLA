@@ -18,7 +18,7 @@ try{
  checkNearReport($top->getCell('B6')->getValue()==='Dummy GB 1 11','Descending ranking');
  checkNearReport($top->getCell('C6')->getValue()==='Dummy GB 1 0','Stable ties');
  checkNearReport($top->getCell('C9')->getValue()==='','Less than ten positive values');
- foreach($report->getAllSheets() as $s)foreach($s->getCoordinates() as $coordinate)checkNearReport($s->getCell($coordinate)->getDataType()!=='f','No dangling formulas');
+ foreach($report->getAllSheets() as $s)foreach($s->getCoordinates() as $coordinate)checkNearReport($s->getCell($coordinate)->getDataType()!=='f'||($s->getTitle()==='NEAR ED'&&!str_contains($s->getCell($coordinate)->getValue(),'!')),'No dangling input-sheet formulas');
  $w=new PhpOffice\PhpSpreadsheet\Writer\Xlsx($report);$w->save($path);$roundtrip=PhpOffice\PhpSpreadsheet\IOFactory::load($path);
  checkNearReport($roundtrip->getSheetByName('TOP 10 NEAR ED')->getCell('B6')->getValue()==='Dummy GB 1 11','Export roundtrip');
  checkNearReport(buildNearEdReport('2026-10',[])->getSheetByName('TOP 10 NEAR ED')->getCell('B6')->getValue()==='','No upload means empty report');

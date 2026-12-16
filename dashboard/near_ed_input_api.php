@@ -16,6 +16,11 @@ try{
     $conn=openReportConnection();
     if($method==='POST'){$file=$_FILES['file']??null;if(!$file||$file['error']!==UPLOAD_ERR_OK)throw new InvalidArgumentException('Pilih file XLSX atau ODS NEAR ED.');$bytes=file_get_contents($file['tmp_name']);if($bytes===false)throw new InvalidArgumentException('File NEAR ED tidak dapat dibaca.');saveNearEdInput($conn,$period,$bytes,$file['name']);echo json_encode(['success'=>true,'section'=>'NEAR ED','period'=>$period]);}
     else{
+        if(($_GET['view']??'')==='dashboard'){
+            $record=findNearEdInput($conn,$period);$groups=[];
+            if($record){$raw=base64_decode($record['base64'],true);if($raw===false)throw new RuntimeException('File NEAR ED tersimpan tidak valid.');$groups=readNearEdInput($raw);}
+            echo json_encode(['success'=>true,'available'=>$record!==null,'data'=>nearEdDashboardData($groups)]);return;
+        }
         if(($_GET['exact']??'')==='1'){
             $record=findNearEdInput($conn,$period);
             if(!$record){echo json_encode(['success'=>true,'base64'=>null]);return;}

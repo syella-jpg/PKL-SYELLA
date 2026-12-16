@@ -50,7 +50,7 @@ function findNearEdInput(mysqli $db,string $period): ?array {
     try{$q=$db->prepare('SELECT report_period,filename,base64 FROM `near ED` WHERE report_period=?');$q->bind_param('s',$period);$q->execute();$row=$q->get_result()->fetch_assoc();$q->close();return $row?:null;}
     catch(mysqli_sql_exception $e){if((int)$e->getCode()===1146)return null;throw $e;}
 }
-/** Export calculated values only: the report needs no hidden input sheets or cached Excel calculations. */
+/** Existing summary is values-only; the additional division recap uses local formulas. */
 function buildNearEdReport(string $period,array $groups): \PhpOffice\PhpSpreadsheet\Spreadsheet {
     $book=buildNearEdInputTemplate($period,1);$summary=$book->getSheetByName('NEAR ED');$top=$book->getSheetByName('TOP 10 NEAR ED');
     foreach([$summary,$top] as $s)foreach($s->getCoordinates() as $coordinate){$cell=$s->getCell($coordinate);if($cell->getDataType()===DataType::TYPE_FORMULA)$cell->setValue(null);}
@@ -73,7 +73,7 @@ function buildNearEdReport(string $period,array $groups): \PhpOffice\PhpSpreadsh
     }
     $summary->setCellValue('C'.$row,$grandUnits);$summary->setCellValue('E'.$row,$grandRp);
     foreach(nearEdGroups() as $group)$book->removeSheetByIndex($book->getIndex($book->getSheetByName($group)));
-    $book->removeSheetByIndex($book->getIndex($book->getSheetByName('_TEMPLATE')));styleNearEdReport($book,$period);$book->setActiveSheetIndex(0);return $book;
+    $book->removeSheetByIndex($book->getIndex($book->getSheetByName('_TEMPLATE')));styleNearEdReport($book,$period);appendNearEdDivisionRecap($summary,$groups);$book->setActiveSheetIndex(0);return $book;
 }
 
 /** Consistent report tables; kept separate from the editable raw template. */
@@ -145,4 +145,64 @@ function buildNearEdTemplateWithHistory(string $period, ?string $bytes): \PhpOff
         foreach($inputs as $group=>$cells)foreach($cells as $address=>[$value,$type])$book->getSheetByName($group)->getCell($address)->setValueExplicit($value,$type);
         return $book;
     } finally {if(isset($source))$source->disconnectWorksheets();@unlink($path);}
+}
+
+/** Four age buckets only; dashboard never receives product rows or workbook bytes. */
+function nearEdDashboardData(array $groups): array {
+    $out=[];
+    foreach(nearEdGroups() as $group){
+        $out[$group]=[];
+        foreach(nearEdBuckets() as [$label,$unit,$rp]){
+            $units=0.0;$rupiah=0.0;
+            foreach($groups[$group]??[] as $product){$units+=$product['values'][$unit];$rupiah+=$product['values'][$rp];}
+            $out[$group][]=['units'=>$units,'rupiah'=>$rupiah];
+        }
+    }
+    return $out;
+}
+
+/** Additional division recap; existing summary and TOP 10 cell addresses stay intact. */
+function appendNearEdDivisionRecap(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,array $groups): void {
+    $data=nearEdDashboardData($groups);$row=51;
+    $sheet->setCellValue('A'.$row,'REKAP STOK NEAR ED FG KX & MNJ')->mergeCells('A'.$row.':F'.$row);nearEdHeader($sheet,'A'.$row.':F'.$row);$row+=2;
+    foreach(['FARMA'=>['GB 1','GB 4'],'HEC'=>['GB 2','GB 3'],'GB 5'=>['GB 5'],'GB 6'=>['GB 6']] as $division=>$members){
+        $sheet->fromArray([['GB','KATEGORI','UNIT','% UNIT','Rp','% RUPIAH']],null,'A'.$row);nearEdHeader($sheet,'A'.$row.':F'.$row);$row++;
+        $starts=[];
+        foreach($members as $group){
+            $starts[]=$row;
+            foreach(nearEdBuckets() as $index=>[$label]){
+                $sheet->setCellValue('B'.$row,$label);
+                $sheet->setCellValue('C'.$row,$data[$group][$index]['units']);$sheet->setCellValue('E'.$row,$data[$group][$index]['rupiah']);$row++;
+            }
+            nearEdRecapBlock($sheet,$group,$row-4);$row++;
+        }
+        if(count($members)>1){
+            $first=$row;
+            foreach(nearEdBuckets() as $index=>[$label]){
+                $sheet->setCellValue('B'.$row,$label);
+                foreach(['C','E'] as $column)$sheet->setCellValue($column.$row,'='.implode('+',array_map(static fn($start)=>$column.($start+$index),$starts)));
+                $row++;
+            }
+            nearEdRecapBlock($sheet,$division,$first);$row++;
+        }
+        $row+=3;
+    }
+    $sheet->getPageSetup()->setPrintArea('A1:F'.($row-4));
+}
+function nearEdRecapBlock(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,string $label,int $first): void {
+    $last=$first+3;$total=$first+4;
+    $sheet->setCellValue('A'.$first,$label)->mergeCells('A'.$first.':A'.$total);
+    $sheet->setCellValue('B'.$total,'TOTAL STOK');
+    foreach(['C','E'] as $column)$sheet->setCellValue($column.$total,'=SUM('.$column.$first.':'.$column.$last.')');
+    foreach(['D'=>'C','F'=>'E'] as $percentage=>$amount){
+        for($r=$first;$r<=$last;$r++)$sheet->setCellValue($percentage.$r,'=IFERROR('.$amount.$r.'/'.$amount.'$'.$total.',0)');
+        $sheet->setCellValue($percentage.$total,'=SUM('.$percentage.$first.':'.$percentage.$last.')');
+        $sheet->getStyle($percentage.$first.':'.$percentage.$total)->getNumberFormat()->setFormatCode('0.00%');
+    }
+    foreach(['C','E'] as $column)$sheet->getStyle($column.$first.':'.$column.$total)->getNumberFormat()->setFormatCode('#,##0');
+    nearEdBorders($sheet,'A'.$first.':F'.$total);nearEdHeader($sheet,'B'.$total.':F'.$total);
+    $sheet->getStyle('A'.$first.':F'.$total)->getAlignment()->setVertical('center');
+    $sheet->getStyle('A'.$first.':A'.$total)->getAlignment()->setHorizontal('center');
+    $sheet->getStyle('C'.$first.':F'.$total)->getAlignment()->setHorizontal('right');
+    for($r=$first;$r<=$total;$r++)$sheet->getRowDimension($r)->setRowHeight(26);
 }

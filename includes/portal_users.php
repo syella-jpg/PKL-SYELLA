@@ -26,6 +26,7 @@ function portalFeatureCatalog(): array {
  'upb-konimex'=>['UPB Konimex (RP)','UPB Konimex.html',['upb_bj_report_api','upb_non_bj_report_api','bod_kx_sell_in_api']],
  'upb-mnj'=>['UPB MNJ (RP)','UPB MNJ.html',['upb_distr_report_api','data_pareto_upb_api']],
  'formulation'=>['On Time Formulation','On Time Formulation.html',['daftar_input_api','launch_input_api']],
+ 'near-ed'=>['NEAR ED','NEAR ED.html',['near_ed_input_api']],
  'human-resources'=>['Sumber Daya Manusia','Sumber Daya Manusia.html',['bod_jml_sdm_input_api','bod_bi_report_api','bod_mnj_api']],
  'department'=>['Ringkasan Bagian','Department.html',['ethical_api','revenue_ibfm_api']],
  'tm'=>['Tinjauan Manajemen BOD','TM BOD.html',['tm_bod_content_api','tm_bod_design_api','tm_bod_templates_api','tm_bod_analysis_api','tm_bod_director_notes_api']]
