@@ -35,7 +35,7 @@
   $('downloadRaw').onclick=()=>downloadRaw(base,group.name,current.period);
   $('detailSummary').textContent=periodLabel(current.period)+' · '+group.uploaded+' dari '+group.items.length+' '+(group.items.some(row=>row.detail!=='Umum')?'GB':'file')+' sudah upload';
   const detailItems=[...group.items,...(group.common?.uploaded?[{...group.common,detail:'Upload gabungan admin'}]:[])];
-  $('detailRows').innerHTML=detailItems.map(row=>`<tr><td class="detail-status ${row.uploaded?'uploaded':'missing'}">${row.uploaded?'✓ Sudah diunggah':'Belum diunggah'}</td><td><b>${esc(row.detail)}</b>${row.annual?'<div class="filename">Berlaku sepanjang tahun '+esc(current.period.slice(0,4))+'</div>':''}<div class="filename">${esc(row.filename||'')}</div>${row.source_period&&row.source_period!==current.period?'<div class="filename">Sumber laporan: periode '+esc(row.source_period)+'</div>':''}</td><td>${esc(row.uploaded_at||'—')}</td><td>${esc(row.uploaded_by||(row.uploaded?'Tidak tercatat (upload lama)':'—'))}</td><td><button class="lock" data-index="${row.index}" ${!current.canUnlock||!row.uploaded?'disabled':''} aria-label="${row.locked?'Buka kunci':'Kunci kembali'} ${esc(group.name+' '+row.detail)}">${icon(row.locked)} ${row.locked?'Buka kunci':'Kunci kembali'}</button>${row.unlocked_by?'<div class="filename">Dibuka '+esc(row.unlocked_by)+' · '+esc(row.unlocked_at)+' WIB</div>':''}</td></tr>`).join('');
+  $('detailRows').innerHTML=detailItems.map(row=>`<tr><td class="detail-status ${row.uploaded?'uploaded':'missing'}">${row.uploaded?'✓ Sudah diunggah':'Belum diunggah'}</td><td><b>${esc(row.detail)}</b>${row.annual?'<div class="filename">Berlaku sepanjang tahun '+esc(current.period.slice(0,4))+'</div>':''}<div class="filename">${esc(row.filename||'')}</div>${row.source_period&&row.source_period!==current.period?'<div class="filename">Sumber laporan: periode '+esc(row.source_period)+'</div>':''}</td><td>${esc(row.uploaded_at||'—')}</td><td>${esc(row.uploaded_by||(row.uploaded?'Tidak tercatat (upload lama)':'—'))}</td><td><button class="lock" data-index="${row.index}" ${!current.canUnlock||!row.uploaded?'disabled':''} aria-label="${row.locked?'Buka kunci':'Kunci kembali'} ${esc(group.name+' '+row.detail)}">${icon(row.locked)} ${row.locked?'Buka kunci':'Kunci kembali'}</button>${!row.locked&&row.unlocked_by?'<div class="filename">Dibuka '+esc(row.unlocked_by)+' · '+esc(row.unlocked_at)+' WIB</div>':''}</td></tr>`).join('');
   $('detailRows').querySelectorAll('[data-index]').forEach(button=>button.onclick=async()=>{
    if(busy)return;const row=current.data[Number(button.dataset.index)],period=current.period;busy=true;button.disabled=true;$('period').disabled=true;
    try{const updated=await request({action:row.locked?'unlock':'lock',section:row.section,period});draw(updated);$('detailStatus').textContent=FileManagerGroups.label(row.section.replace(/\s*·\s*GB\s*[1-6]\s*$/i,''))+' '+(row.section.match(/GB\s*[1-6]$/i)?.[0]||'Umum')+' periode '+period+(row.locked?' dibuka. Upload pengganti dapat dilakukan.':' dikunci kembali.');}
@@ -63,9 +63,16 @@
   $('summary').innerHTML='<div class="file-skeleton-chips" aria-hidden="true">'+('<span class="file-skeleton file-skeleton-chip"></span>').repeat(3)+'</div>';
   $('rows').innerHTML=('<tr class="file-skeleton-row" aria-hidden="true"><td><span class="file-skeleton file-skeleton-name"></span><span class="file-skeleton file-skeleton-sub"></span></td><td><span class="file-skeleton file-skeleton-badge"></span></td><td><span class="file-skeleton file-skeleton-action"></span><span class="file-skeleton file-skeleton-sub" style="width:75px"></span></td></tr>').repeat(8);
  }
- async function load(){
+ async function load(background=false){
   if(busy)return;
-  const id=++sequence;current=null;$('details').close();showTableSkeleton();
+  const id=++sequence;
+  if(background&&current){
+   const period=$('period').value;
+   try{const result=await request();if(id===sequence&&!busy&&period===$('period').value)draw(result);}
+   catch(error){if(id===sequence)$('status').textContent=error.message;}
+   return;
+  }
+  current=null;$('details').close();showTableSkeleton();
   $('status').textContent='Memuat status file…';
   try{
    const result=await request();if(id!==sequence)return;
@@ -76,5 +83,13 @@
    if(id===sequence){$('rows').removeAttribute('aria-busy');document.body.removeAttribute('data-table-loading');}
   }
  }
- $('period').onchange=load;load();
+ $('period').onchange=()=>load();
+ // Revalidate persisted pages and tabs after a replacement upload elsewhere.
+ if(typeof window!=='undefined'){
+  window.addEventListener('pageshow',event=>{if(event.persisted)load(true);});
+  window.addEventListener('focus',()=>load(true));
+  window.addEventListener('storage',event=>{if(event.key==='konimex_report_revision')load(true);});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load(true);});
+ }
+ load();
 })();
