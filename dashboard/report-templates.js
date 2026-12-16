@@ -5642,6 +5642,31 @@
     xml=xml.replace('</office:automatic-styles>',definitions+'</office:automatic-styles>');
     X.CFB.utils.cfb_add(zip,'content.xml',new TextEncoder().encode(xml));
   };
+  global.omitMtmDownloadSheet=function(workbook){
+    if(!workbook.Sheets.LAPORAN||!workbook.Sheets.MTM)return workbook;
+    const referencesMtm=formula=>typeof formula==='string'&&formula.split(/("(?:[^"]|"")*")/g).some((part,i)=>i%2===0&&/(?:^|[^A-Za-z0-9_])(?:\$?'MTM'|\$?MTM)[!.]/i.test(part));
+    const sheets={};
+    for(const name of workbook.SheetNames){
+      if(name==='MTM')continue;
+      const source=workbook.Sheets[name],sheet={...source};
+      for(const [address,cell]of Object.entries(source)){
+        if(address.startsWith('!')||!cell||!referencesMtm(cell.f)&&!referencesMtm(cell.F))continue;
+        const frozen={...cell};delete frozen.f;delete frozen.F;
+        if(frozen.v===undefined){frozen.v='';frozen.t='s';}
+        sheet[address]=frozen;
+      }
+      sheets[name]=sheet;
+    }
+    const result={...workbook,Sheets:sheets,SheetNames:workbook.SheetNames.filter(name=>name!=='MTM')};
+    if(workbook.Workbook)result.Workbook={...workbook.Workbook,
+      Sheets:workbook.Workbook.Sheets?.filter((_,i)=>workbook.SheetNames[i]!=='MTM'),
+      Names:workbook.Workbook.Names?.filter(item=>!referencesMtm(item.Ref)).map(item=>{
+        if(item.Sheet===undefined)return {...item};
+        const name=workbook.SheetNames[item.Sheet];return {...item,Sheet:result.SheetNames.indexOf(name)};
+      }).filter(item=>item.Sheet!==-1)
+    };
+    return result;
+  };
   const writeReportBeforeBorders=global.writeMtmOds;
   global.writeMtmOds=function(workbook){
     const prepared=global.prepareReportDownload(workbook);workbook=prepared.workbook;
@@ -5651,6 +5676,7 @@
     // Rebind ratios after export row removal so stale template formulas cannot survive.
     if(/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(workbook.reportPeriod||''))global.fillUpbKonimexRatios(workbook,workbook.reportPeriod);
     if(workbook.Sheets['BOD MNJ'])global.formatBodMnjDownloadNumbers(workbook.Sheets['BOD MNJ']);
+    workbook=global.omitMtmDownloadSheet(workbook);
     const X=global.XLSX,buffer=writeReportBeforeBorders(workbook,{compression:false}),zip=X.CFB.read(new Uint8Array(buffer),{type:'array'});
     global.fillSimulationNativeZeros(workbook,zip);
     global.addReportTableBorders(zip,workbook);
