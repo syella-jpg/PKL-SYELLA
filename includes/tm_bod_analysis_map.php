@@ -3,6 +3,7 @@ function tmBodAnalysisDestination(string $report,string $tab): ?string {
     if(trim($report)==='UPB Konimex (RP)')return 'UPB KX';
     if(trim($report)==='UPB MNJ (RP)')return 'UPB MNJ';
     if(trim($report)==='Service Level')return 'Service Level Kx to MNJ';
+    if(trim($report)==='DOI FG')return 'DOI Finished Goods Total (Kx dan MNJ)';
     $maps=[
       'NEAR ED'=>['FARMA'=>'Stok Near ED FG Kx & MNJ - FARMA','HEC'=>'Stok Near ED FG Kx & MNJ - HEC','GB 5'=>'Stok Near ED FG Kx & MNJ – GB 5','GB 6'=>'Stok Near ED FG Kx & MNJ – GB 6'],
       'Revenue Konimex Selling Out (RP)'=>['Corporate'=>'KX Revenue Selling Out (Rp)','Pharma'=>'Revenue Divisi Farma (Rp)','HCE'=>'HEC Revenue (Rp)','Food'=>'GB 5 Revenue (Rp)|GB 6 Revenue (Rp)','MTM'=>'KX Revenue - MTM','Ethical'=>'Ethical Revenue Selling Out (Rp)','International Business'=>'IB Revenue (Rp) IB','IB'=>'IB Revenue (Rp) IB'],
@@ -28,7 +29,7 @@ function tmBodAnalysisTargetIds(array $template,string $report,string $tab): arr
     if(trim($report)==='Revenue Konimex Selling Out (RP)'&&in_array($tab,['Pharma','HCE','Ethical'],true)){
         return tmBodExactAnalysisTargetIds($template,tmBodAnalysisDestination($report,$tab));
     }
-    if(in_array(trim($report),['UPB Konimex (RP)','UPB MNJ (RP)','Service Level','NEAR ED'],true)){
+    if(in_array(trim($report),['UPB Konimex (RP)','UPB MNJ (RP)','Service Level','NEAR ED','DOI FG'],true)){
         if(tmBodAnalysisDestination($report,$tab)===null)throw new InvalidArgumentException('Tab NEAR ED tidak valid.');
         return tmBodExactAnalysisTargetIds($template,tmBodAnalysisDestination($report,$tab));
     }
