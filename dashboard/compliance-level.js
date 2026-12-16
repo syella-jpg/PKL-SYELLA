@@ -11,7 +11,7 @@
  }
  const now=new Date(),months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
  for(let year=now.getFullYear();year>=2025;year--)for(let month=12;month>=1;month--){const option=new Option(months[month-1]+' '+year,year+'-'+String(month).padStart(2,'0'));select.add(option);}
- select.value=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+ select.value=g.DashboardPeriod.restore(now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
  let generation=0;
  async function load(){
   const request=++generation,period=select.value;result.hidden=true;status.hidden=false;status.textContent='Memuat data Complaint…';

@@ -108,7 +108,7 @@
 .branch-gb-details{margin:16px 0 0;font-size:12px}.branch-gb-details summary{cursor:pointer;font-weight:600;padding:8px}.branch-gb-details table{border-collapse:collapse;min-width:1100px;width:100%}.branch-gb-details th,.branch-gb-details td{border:1px solid #e2dff0;padding:7px;text-align:right;white-space:nowrap}.branch-gb-details thead{background:#f0edfb}.branch-gb-details th:first-child{text-align:left}
 </style>
 <link rel="stylesheet" href="analysis-editor.css?v=20261124">
-<script src="portal-access.js?v=local-read-queue-20261215"></script>
+<script src="portal-access.js?v=local-read-queue-20261215"></script><script src="period-selection.js?v=remember-month-20261216"></script>
 <link rel="stylesheet" href="dashboard-responsive.css?v=zoom-20261202">
 </head>
 <body data-loading-layout="dashboard" data-loading-kpis="4" data-loading-tabs="1">
@@ -272,6 +272,7 @@
   const currentMonth = now.getMonth() + 1;
   const currentPeriod = currentYear + "-" + String(currentMonth).padStart(2, "0");
   const st = { sec: "Dashboard", report: CURRENT, tab: TABS[0], period: currentPeriod };
+  st.period = window.DashboardPeriod.restore(st.period);
   let token = 0, cur = null;
 
   function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); }

@@ -128,7 +128,7 @@
   .note-edit { display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 7px; color: #6450bd; }
   .note-edit:hover { background: #f0edff; }
 </style>
-<script src="portal-access.js?v=local-read-queue-20261215"></script>
+<script src="portal-access.js?v=local-read-queue-20261215"></script><script src="period-selection.js?v=remember-month-20261216"></script>
 <link rel="stylesheet" href="dashboard-responsive.css?v=zoom-20261202">
 </head>
 <body data-loading-layout="dashboard" data-loading-kpis="3" data-loading-tabs="7">
@@ -282,6 +282,7 @@
   const today = new Date();
   const currentYear = today.getFullYear(), currentMonth = today.getMonth() + 1;
   const st = { sec: "Dashboard", report: CURRENT, tab: TABS[0], period: currentYear + "-" + String(currentMonth).padStart(2, "0") };
+  st.period = window.DashboardPeriod.restore(st.period);
   let token = 0, cur = null;
 
   function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); }
