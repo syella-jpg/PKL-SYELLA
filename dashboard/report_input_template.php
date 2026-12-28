@@ -242,7 +242,12 @@ try {
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="Template_'.$section.'_'.$period.'.xlsx"');
     header('Cache-Control: no-store');
-    fpassthru($stream);
+    if(in_array($section,['UNIT & Revenue','REVENUE VERSI EDP MNJ'],true)&&function_exists('cacheSellingOutTargetXlsx')){
+        $downloadBytes=stream_get_contents($stream);
+        try{$downloadBytes=cacheSellingOutTargetXlsx($downloadBytes,$book);}
+        catch(Throwable $cacheError){error_log('TARGET subtotal cache: '.get_class($cacheError).' code '.(int)$cacheError->getCode());}
+        echo $downloadBytes;
+    }else fpassthru($stream);
     fclose($stream);
     $book->disconnectWorksheets();
 } catch (InvalidArgumentException $error) {

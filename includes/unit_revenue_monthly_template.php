@@ -63,6 +63,24 @@ function sellingOutInputValidation($sheet,int $start,int $first,int $last,bool $
  $numeric=(new \PhpOffice\PhpSpreadsheet\Cell\DataValidation())->setType('decimal')->setOperator('between')->setFormula1($target?'0':'-999999999999999999')->setFormula2('999999999999999999')->setAllowBlank(true)->setShowErrorMessage(true)->setErrorStyle('stop')->setError($target?'Target harus nol atau positif.':'Isi angka bulanan.');
  $sheet->setDataValidation(sellingOutCellColumn($start+4).$first.':'.sellingOutCellColumn($start+($target?27:5)).$last,$numeric);
 }
+/** Cache TARGET results without evaluating every volatile OFFSET in the workbook.
+ * Formulas remain editable/recalculable in Excel and Calc; XLSX previews also get
+ * the actual subtotal instead of an absent formula result.
+ */
+function cacheSellingOutTargetSubtotals($sheet,array $items,int $start,array $summary): void {
+ $totals=['existing'=>array_fill(0,24,0.0),'new'=>array_fill(0,24,0.0)];
+ foreach($items as $record){
+  $category=strtoupper((string)($record['kategori']??''));
+  $kind=in_array($category,['D','NP'],true)?'new':(in_array($category,['A','B','C','ABC','E','KAT E'],true)?'existing':null);
+  if($kind===null)continue;
+  foreach(['target_qty','target_rev'] as $metric=>$field)foreach($record[$field]??[] as $month=>$value)if($value!==null)$totals[$kind][$month*2+$metric]+=(float)$value;
+ }
+ foreach($summary as $kind=>$row)for($metric=0;$metric<24;$metric++){
+  $value=$kind==='total'?$totals['existing'][$metric]+$totals['new'][$metric]:$totals[$kind][$metric];
+  $sheet->getCell([$start+4+$metric,$row])->setCalculatedValue($value);
+ }
+}
+
 /** Summaries use ROW/OFFSET so inserting immediately above Existing is included without rebuilding. */
 function sellingOutSummary($sheet,int $first,int $start,int $identityCount,int $metrics,int $capacity): array {
  $rows=['existing'=>$first+$capacity,'new'=>$first+$capacity+1,'total'=>$first+$capacity+2];$category=sellingOutCellColumn($start+$identityCount-1);
@@ -111,7 +129,7 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
   $plans=array_values(array_filter($items,static fn($item)=>!empty($item['target_only'])||array_filter(array_merge($item['target_qty']??[],$item['target_rev']??[]),static fn($v)=>$v!==null)));
   if($plans)$items=$plans;
   $filled=(bool)array_filter($items,static fn($r)=>array_filter(array_merge($r['target_qty']??[],$r['target_rev']??[]),static fn($v)=>$v!==null));
-  $capacity=$filled?count($items)+1:max($spare,count($items)+1);
+  $capacity=$filled&&$selected!==1?count($items)+1:max($spare,count($items)+1);
   $left=sellingOutCellColumn($start);$right=sellingOutCellColumn($last);
   $target->setCellValue([$start,$title],sellingOutGroupLabel($gb));
   $target->mergeCells($left.$title.':'.$right.$title);
@@ -120,6 +138,7 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
   foreach($months as $m=>$month){$c=$start+4+$m*2;$target->setCellValue([$c,$title+1],$month);$target->mergeCells(sellingOutCellColumn($c).($title+1).':'.sellingOutCellColumn($c+1).($title+1));$target->setCellValue([$c,$title+2],'UNIT');$target->setCellValue([$c+1,$title+2],'REVENUE');}
   foreach($items as $i=>$record){foreach(['product_code','principal_product_code','product_name','kategori'] as $c=>$key)$target->getCell([$start+$c,$first+$i])->setValueExplicit((string)$record[$key],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);foreach(['target_qty','target_rev'] as $metric=>$key)foreach($record[$key]??[] as $m=>$value)if($value!==null)$target->setCellValue([$start+4+$m*2+$metric,$first+$i],(float)$value);}
   $summary=sellingOutSummary($target,$first,$start,4,24,$capacity);
+  cacheSellingOutTargetSubtotals($target,$items,$start,$summary);
   $book->addNamedRange(new \PhpOffice\PhpSpreadsheet\NamedRange('SO_T_'.$gb,$target,'$'.$left.'$'.$title.':$'.$right.'$'.$summary['total']));
   sellingOutInputStyles($target,$start,$first,$first+$capacity-1,24);
   sellingOutFrame($target,$left.$summary['existing'].':'.$right.$summary['total']);
@@ -185,4 +204,37 @@ function parseSellingOutMonthlyTemplate($book,string $period): array {
 }
 function sellingOutTargetPeriodValues(array $records): array {
  $values=[];foreach($records as $r)if(!isset($r['__kind'])&&($r['target_schema']??'')==='SELLING_OUT_V3')foreach(['target_qty','target_rev'] as $key)$values[sellingOutRecordKey($r).':'.$key]=$r[$key];return $values;
+}
+
+/** Keep cached TARGET subtotals when the fast XLSX writer skips recalculation. */
+function cacheSellingOutTargetXlsx(string $bytes,$book): string {
+ $sheet=$book->getSheetByName('TARGET');if(!$sheet)return $bytes;
+ $values=[];
+ // Inspect only the 3 x 24 subtotal cells per group, not the full wide table.
+ foreach(sellingOutMonthlyGroups() as $gb){
+  $named=$book->getNamedRange('SO_T_'.$gb);if(!$named)continue;
+  [$first,$last]=\PhpOffice\PhpSpreadsheet\Cell\Coordinate::rangeBoundaries(str_replace('$','',$named->getRange()));
+  for($row=$last[1]-2;$row<=$last[1];$row++)for($column=$first[0]+4;$column<=$last[0];$column++){
+   $cell=$sheet->getCell([$column,$row]);$value=$cell->getOldCalculatedValue();
+   if($cell->isFormula()&&is_numeric($value)&&is_finite((float)$value))$values[$cell->getCoordinate()]=(float)$value;
+  }
+ }
+ if(!$values)return $bytes;
+ $path=tempnam(sys_get_temp_dir(),'selling-out-cache-');
+ try{
+  file_put_contents($path,$bytes);$zip=new \ZipArchive();if($zip->open($path)!==true)throw new RuntimeException('Template TARGET tidak dapat disiapkan.');
+  try{
+   $entry='xl/worksheets/sheet'.($book->getIndex($sheet)+1).'.xml';$xml=$zip->getFromName($entry);if($xml===false)throw new RuntimeException('Sheet TARGET tidak ditemukan pada unduhan.');
+   // Patch numeric caches in the XML stream without building a large DOM.
+   $updated=preg_replace_callback('/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/',static function($match)use($values){
+    $cell=$match[0];if(!preg_match('/\br="([A-Z]+[0-9]+)"/',$cell,$address)||!array_key_exists($address[1],$values)||!str_contains($cell,'<f'))return $cell;
+    $cell=preg_replace('/<v\b[^>]*>[\s\S]*?<\/v>|<v\s*\/>/','',$cell);
+    $cell=preg_replace('/^(<c\b[^>]*?)\s+t="[^"]*"/','$1',$cell);
+    return str_replace('</c>','<v>'.json_encode($values[$address[1]],JSON_THROW_ON_ERROR).'</v></c>',$cell);
+   },$xml);
+   if($updated===null)throw new RuntimeException('Hasil TARGET tidak dapat disiapkan.');
+   if(!$zip->addFromString($entry,$updated))throw new RuntimeException('Hasil TARGET tidak dapat disimpan.');
+  }finally{$zip->close();}
+  $result=file_get_contents($path);if($result===false)throw new RuntimeException('Template TARGET tidak dapat dibaca.');return $result;
+ }finally{@unlink($path);}
 }
