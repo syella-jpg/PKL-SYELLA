@@ -19,6 +19,27 @@ function rawNativeMonthHeaders(array $row): array {
     }
     return $headers;
 }
+/** Compare UPB BJ product inputs only; formulas/subtotals are regenerated per template. */
+function rawNativeUpbBjMonthValues(DOMElement $table): array {
+    $unmapped=[];$records=upbBjGroupRecords($table,$unmapped);$values=[];
+    // No. is a display sequence and blank cells can be serialized as either
+    // absent or empty text when the input template is regenerated. Compare
+    // actual product fields, with quantity/value normalized numerically.
+    $normalizeRecord=static function(array $record):array{
+        $fields=array_slice($record,1);
+        foreach($fields as $index=>&$value){
+            if($value===null||(is_string($value)&&trim($value)==='')){$value=null;continue;}
+            if(is_string($value))$value=trim($value);
+            if(in_array($index,[3,5],true)&&is_numeric($value))$value=round((float)$value,8);
+        }
+        unset($value);return $fields;
+    };
+    $sortRows=static function(array &$rows):void{usort($rows,static fn($a,$b)=>strcmp(json_encode($a,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION),json_encode($b,JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION)));};
+    foreach($records as $group=>$items){$rows=array_map($normalizeRecord,$items);if($rows){$sortRows($rows);$values['group:'.$group]=$rows;}}
+    $unknown=[];foreach($unmapped as $entry)$unknown[]=[trim((string)($entry['gb']??'')),$normalizeRecord($entry['values']??[])];
+    if($unknown){$sortRows($unknown);$values['unmapped']=$unknown;}
+    return $values;
+}
 function rawPeriodDocument(string $bytes): DOMDocument {
     $path=tempnam(sys_get_temp_dir(),'raw-period-');$zip=new ZipArchive();
     try{file_put_contents($path,$bytes);if($zip->open($path)!==true)throw new InvalidArgumentException('File ODS tidak valid.');try{$xml=$zip->getFromName('content.xml');if(!is_string($xml)){
@@ -29,11 +50,12 @@ function rawPeriodDocument(string $bytes): DOMDocument {
             }return upbBjXml($xml);}finally{$zip->close();}}finally{unlink($path);}
 }
 /** Monthly sheet contents are immutable; wide-sheet values are keyed by labels. */
-function rawNativeMonthValues(DOMDocument $doc,string $period,bool $targets=false): array {
+function rawNativeMonthValues(DOMDocument $doc,string $period,bool $targets=false,bool $upbBjSemantic=false): array {
     $out=[];$year=substr($period,0,4);
     foreach(upbBjTables($doc) as $name=>$table){
         if(in_array(strtoupper($name),['REKAP','KESIMPULAN','PETUNJUK'],true)||(!$targets&&str_starts_with(strtoupper($name),'TARGET')))continue;
         $sheetMonth=rawPeriodMonth($name);if($targets&&$sheetMonth!==null)continue;$cells=upbBjCells($table);$active=[];$section='';$duplicates=[];$blockYear=$year;
+        if($sheetMonth!==null&&($upbBjSemantic||in_array(trim($cells[1][1]->textContent??''),['UPB BJ KX — INPUT PER GB','UPB Barang Jadi Konimex'],true))){$out[$name][$sheetMonth]=rawNativeUpbBjMonthValues($table);continue;}
         foreach($cells as $r=>$row){
             foreach($row as $cell){$label=strtoupper(trim($cell->textContent));if(preg_match('/^(?:TH\.?|TAHUN)\s*(20\d{2})$/',$label,$match))$blockYear=$match[1];}
             if($sheetMonth===null&&$blockYear!==$year)continue;
@@ -67,9 +89,12 @@ function rawNativeMonthValues(DOMDocument $doc,string $period,bool $targets=fals
     }
     return $out;
 }
-function assertRawNativePeriod(string $period,string $before,string $after,bool $annualTargets=true): void {
-    $doc=rawPeriodDocument($before);$old=rawNativeMonthValues($doc,$period);$oldTargets=rawNativeMonthValues($doc,$period,true);$oldColumns=rawNativeTargetColumns($doc);unset($doc);
-    $doc=rawPeriodDocument($after);$new=rawNativeMonthValues($doc,$period);$newTargets=rawNativeMonthValues($doc,$period,true);$newColumns=rawNativeTargetColumns($doc);unset($doc);
+function assertRawNativePeriod(string $period,string $before,string $after,bool $annualTargets=true,bool $upbBjSemantic=false): void {
+    $oldDoc=rawPeriodDocument($before);$newDoc=rawPeriodDocument($after);
+    $isUpbBj=static function(DOMDocument $doc):bool{foreach(upbBjTables($doc) as $name=>$table)if(rawPeriodMonth($name)!==null){$cells=upbBjCells($table);if(in_array(trim($cells[1][1]->textContent??''),['UPB BJ KX — INPUT PER GB','UPB Barang Jadi Konimex'],true))return true;}return false;};
+    $upbBjSemantic=$upbBjSemantic||$isUpbBj($oldDoc)||$isUpbBj($newDoc);
+    $old=rawNativeMonthValues($oldDoc,$period,false,$upbBjSemantic);$oldTargets=rawNativeMonthValues($oldDoc,$period,true);$oldColumns=rawNativeTargetColumns($oldDoc);unset($oldDoc);
+    $new=rawNativeMonthValues($newDoc,$period,false,$upbBjSemantic);$newTargets=rawNativeMonthValues($newDoc,$period,true);$newColumns=rawNativeTargetColumns($newDoc);unset($newDoc);
     if(!$annualTargets){
         // BOD MNJ locks previous month columns, including target inputs, not the entire year.
         foreach($oldTargets as $sheet=>$months)foreach($months as $m=>$values)foreach($values as $key=>$value)$old[$sheet][$m]['target:'.$key]=$value;
@@ -97,9 +122,9 @@ function assertRawNativePeriod(string $period,string $before,string $after,bool 
 function guardStoredNativePeriod($db,string $table,string $period,string $bytes): void {
     $allowed=['upb bj kx','upb distr','upb non bj','bod bi opr sdm','bod_jml_sdm_input','service_level_input','BOD MNJ','mnj_input_files'];
     if(!in_array($table,$allowed,true))throw new LogicException('Sumber penguncian tidak dikenal.');
-    $first=substr($period,0,4).'-01';
-    $q=$db->prepare('SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1');$q->bind_param('ss',$first,$period);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();
-    if($saved){$old=base64_decode($saved['base64'],true);if($old===false)throw new RuntimeException('Data periode tersimpan tidak valid.');assertRawNativePeriod($period,$old,$bytes);}
+    if($table==='upb bj kx')$saved=findUpbBjTemplate($db,$period);
+    else{$first=substr($period,0,4).'-01';$q=$db->prepare('SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1');$q->bind_param('ss',$first,$period);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();}
+    if($saved){$old=base64_decode($saved['base64'],true);if($old===false)throw new RuntimeException('Data periode tersimpan tidak valid.');assertRawNativePeriod($period,$old,$bytes,true,$table==='upb bj kx');}
 }
 /** Preserve native cell styles while applying protection to earlier monthly inputs. */
 function protectRawNativePeriod(string $bytes,string $period): string {

@@ -120,6 +120,14 @@
       const complete=!monthly.length||(last===monthly.length&&periods.length===monthly.length);
       return {choices:[{section:'UPB BJ kx',label:'UPB BJ kx'}],year:!mismatch&&years.length===1?years[0]:null,month:!mismatch&&years.length===1&&complete?last:null};
     }
+    // Some ODS readers omit merged subtotal/header cells from the sparse preview.
+    // The monthly sheet names and the UPB BJ title remain reliable in that case.
+    const upbMonthlyFallback=book.SheetNames.filter(name=>upbNames.includes(normalize(name)));
+    const upbTitleFallback=labels.some(label=>label==='UPB BARANG JADI KONIMEX'||label.includes('UPB BJ KX — INPUT PER GB'));
+    if(upbMonthlyFallback.length&&(upbTitleFallback||file.includes('UPB BJ KX'))){
+      const period=file.match(/(?:^|[^0-9])(20\d{2})-(0[1-9]|1[0-2])(?:[^0-9]|$)/);
+      return {choices:[{section:'UPB BJ kx',label:'UPB BJ kx'}],year:period?Number(period[1]):null,month:period?Number(period[2]):null};
+    }
     // Downloaded templates declare their destination; shared KPI contents must not
     // turn a known IB template into an ambiguous IB/target upload.
     const metaName = book.SheetNames.find(name => String(name).trim().toUpperCase() === '_TEMPLATE');

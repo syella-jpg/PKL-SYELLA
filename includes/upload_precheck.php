@@ -32,8 +32,9 @@ function uploadPrecheckInput($db,string $section,string $period,string $path): v
     }
     $native=['SERVICE LEVEL'=>'service_level_input','BOD JML SDM'=>'bod_jml_sdm_input','BOD BI.Opr & BOD BI.SDM'=>'bod bi opr sdm','UPB BJ kx'=>'upb bj kx','UPB non BJ'=>'upb non bj','UPB DISTR'=>'upb distr','MNJ'=>'mnj_input_files'];
     if(isset($native[$section])){
+        if($section==='UPB BJ kx'){validateUpbBjSelectedMonthHasRows(file_get_contents($path),$period);$saved=findUpbBjTemplate($db,$period,false);if($saved){$before=base64_decode($saved['base64'],true);if($before===false)throw new RuntimeException('Riwayat file tidak valid.');assertRawNativePeriod($period,$before,file_get_contents($path),true,true);}return;}
         $table=$native[$section];$saved=uploadPrecheckRows($db,'SELECT base64 FROM `'.$table.'` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1','ss',[$first,$period]);
-        if($saved){$before=base64_decode($saved[0]['base64'],true);if($before===false)throw new RuntimeException('Riwayat file tidak valid.');assertRawNativePeriod($period,$before,file_get_contents($path));}return;
+        if($saved){$before=base64_decode($saved[0]['base64'],true);if($before===false)throw new RuntimeException('Riwayat file tidak valid.');assertRawNativePeriod($period,$before,file_get_contents($path),true,$section==='UPB BJ kx');}return;
     }
     if(in_array($section,['DAFTAR','LAUNCH','DATA PARETO UPB','TARGET REVENUE','TARGET UNIT SELL OUT','REVENUE VERSI EDP MNJ Target'],true))return; // No historical actual edits in these inputs; final parsers still validate structure.
     require_once __DIR__.'/../vendor/autoload.php';

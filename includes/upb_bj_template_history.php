@@ -37,15 +37,58 @@ function ensureUpbBjInputStore($conn): void {
  try{$conn->query('INSERT IGNORE INTO `upb bj kx` (report_period,base64) SELECT report_period,base64 FROM upb_bj_input_files');}
  catch(mysqli_sql_exception $e){if($e->getCode()!==1146)throw $e;}
 }
-function findUpbBjTemplate($conn,string $period): ?array {
- ensureUpbBjInputStore($conn);
- try{$q=$conn->prepare('SELECT report_period,base64 FROM `upb bj kx` WHERE report_period BETWEEN ? AND ? ORDER BY report_period DESC LIMIT 1');$first=substr($period,0,4).'-01';$last=substr($period,0,4).'-12';$q->bind_param('ss',$first,$last);$q->execute();$r=$q->get_result()->fetch_assoc();$q->close();return $r?:null;}catch(mysqli_sql_exception $e){if($e->getCode()===1146)return null;throw $e;}
+function findUpbBjTemplate($conn,string $period,bool $ensureStore=true): ?array {
+ if($ensureStore)ensureUpbBjInputStore($conn);
+ $first=substr($period,0,4).'-01';$last=substr($period,0,4).'-12';
+ $read=static function(string $table)use($conn,$first,$last):array{$q=$conn->prepare('SELECT report_period,base64 FROM '.$table.' WHERE report_period BETWEEN ? AND ? ORDER BY report_period');$q->bind_param('ss',$first,$last);$q->execute();$result=$q->get_result();$rows=[];while($row=$result->fetch_assoc())$rows[$row['report_period']]=$row;$q->close();return $rows;};
+ try{$records=$read('`upb bj kx`');}catch(mysqli_sql_exception $e){if($e->getCode()!==1146||$ensureStore)throw $e;$records=[];}
+ if(!$ensureStore){try{$legacy=$read('upb_bj_input_files');foreach($legacy as $key=>$row)if(!isset($records[$key]))$records[$key]=$row;}catch(mysqli_sql_exception $e){if($e->getCode()!==1146)throw $e;}}
+ if(!$records)return null;
+  // Use the newest workbook as a base, then restore each month from that
+  // month's own upload when one exists. This repairs already-saved later
+  // snapshots as well as preventing a stale August copy from hiding July.
+  krsort($records,SORT_STRING);$base=reset($records);$bytes=base64_decode($base['base64'],true);if($bytes===false)throw new RuntimeException('Riwayat UPB BJ tidak valid.');$monthLimit=(int)substr($period,5,2);
+  foreach($records as $recordPeriod=>$record){$month=(int)substr($recordPeriod,5,2);if($month>$monthLimit)continue;$source=base64_decode($record['base64'],true);if($source===false)throw new RuntimeException('Riwayat UPB BJ tidak valid.');if($recordPeriod!==$base['report_period'])$bytes=upbBjReplaceMonthSheet($bytes,$source,$month);}
+  $base['base64']=base64_encode($bytes);return $base;
+}
+/** Replace one month in a saved snapshot with that month's authoritative upload. */
+function upbBjReplaceMonthSheet(string $baseBytes,string $sourceBytes,int $month): string {
+ $names=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];if($month<1||$month>12)throw new InvalidArgumentException('Periode UPB BJ tidak valid.');$name=$names[$month-1];$basePath=tempnam(sys_get_temp_dir(),'upb-month-base-');$sourcePath=tempnam(sys_get_temp_dir(),'upb-month-source-');$baseZip=new ZipArchive();$sourceZip=new ZipArchive();
+ try{if(file_put_contents($basePath,$baseBytes)===false||file_put_contents($sourcePath,$sourceBytes)===false)throw new RuntimeException('File UPB BJ tidak dapat diproses.');if($baseZip->open($basePath)!==true||$sourceZip->open($sourcePath)!==true)throw new InvalidArgumentException('File UPB BJ tersimpan tidak valid.');
+  try{$baseXml=$baseZip->getFromName('content.xml');$sourceXml=$sourceZip->getFromName('content.xml');if(!is_string($baseXml)||!is_string($sourceXml))throw new InvalidArgumentException('Sheet UPB BJ tidak ditemukan.');$baseDoc=upbBjXml($baseXml);$sourceDoc=upbBjXml($sourceXml);$baseTables=upbBjTables($baseDoc);$sourceTables=upbBjTables($sourceDoc);if(!isset($baseTables[$name],$sourceTables[$name]))throw new InvalidArgumentException('Sheet '.$name.' tidak ditemukan saat menyelaraskan riwayat UPB BJ.');
+   $baseXp=new DOMXPath($baseDoc);$sourceXp=new DOMXPath($sourceDoc);foreach(['automatic-styles','font-face-decls'] as $styleName){$to=$baseXp->query('/office:document-content/office:'.$styleName)->item(0);$from=$sourceXp->query('/office:document-content/office:'.$styleName)->item(0);if($to instanceof DOMElement&&$from instanceof DOMElement)upbBjMergeStyles($to,$from,$baseDoc);}
+   $old=$baseTables[$name];$old->parentNode->replaceChild($baseDoc->importNode($sourceTables[$name],true),$old);$baseZip->addFromString('content.xml',$baseDoc->saveXML());
+  }finally{$sourceZip->close();$baseZip->close();}$result=file_get_contents($basePath);if($result===false)throw new RuntimeException('Riwayat UPB BJ tidak dapat disimpan.');return $result;
+ }finally{if(is_file($basePath))unlink($basePath);if(is_file($sourcePath))unlink($sourcePath);}
+}
+/** Update earlier month sheets inside later saved snapshots after a correction upload. */
+function propagateUpbBjEarlierMonths(string $laterBytes,string $uploadedBytes,string $uploadedPeriod): string {
+ if(!preg_match('/^(20\d{2})-(0[1-9]|1[0-2])$/D',$uploadedPeriod,$match))throw new InvalidArgumentException('Periode UPB BJ tidak valid.');
+ $names=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];$month=(int)$match[2];$laterPath=tempnam(sys_get_temp_dir(),'upb-propagate-later-');$uploadPath=tempnam(sys_get_temp_dir(),'upb-propagate-upload-');$laterZip=new ZipArchive();$uploadZip=new ZipArchive();
+ try{
+  if(file_put_contents($laterPath,$laterBytes)===false||file_put_contents($uploadPath,$uploadedBytes)===false)throw new RuntimeException('File UPB BJ tidak dapat diproses.');
+  if($laterZip->open($laterPath)!==true||$uploadZip->open($uploadPath)!==true)throw new InvalidArgumentException('File UPB BJ tersimpan tidak valid.');
+  try{
+   $laterXml=$laterZip->getFromName('content.xml');$uploadXml=$uploadZip->getFromName('content.xml');if(!is_string($laterXml)||!is_string($uploadXml))throw new InvalidArgumentException('Sheet UPB BJ tidak ditemukan.');
+   $laterDoc=upbBjXml($laterXml);$uploadDoc=upbBjXml($uploadXml);$uploadTables=upbBjTables($uploadDoc);$laterTables=upbBjTables($laterDoc);
+   $laterXp=new DOMXPath($laterDoc);$uploadXp=new DOMXPath($uploadDoc);$styleNs='urn:oasis:names:tc:opendocument:xmlns:office:1.0';
+   foreach(['automatic-styles','font-face-decls'] as $styleName){$laterStyle=$laterXp->query('/office:document-content/office:'.$styleName)->item(0);$uploadStyle=$uploadXp->query('/office:document-content/office:'.$styleName)->item(0);if($laterStyle instanceof DOMElement&&$uploadStyle instanceof DOMElement)upbBjMergeStyles($laterStyle,$uploadStyle,$laterDoc);}
+   for($i=0;$i<$month;$i++){$name=$names[$i];if(!isset($uploadTables[$name],$laterTables[$name]))throw new InvalidArgumentException('Sheet '.$name.' tidak ditemukan saat menyelaraskan riwayat UPB BJ.');$old=$laterTables[$name];$replacement=$laterDoc->importNode($uploadTables[$name],true);$old->parentNode->replaceChild($replacement,$old);}
+   $laterZip->addFromString('content.xml',$laterDoc->saveXML());
+  }finally{$uploadZip->close();$laterZip->close();}
+  $result=file_get_contents($laterPath);if($result===false)throw new RuntimeException('Riwayat UPB BJ tidak dapat disimpan.');return $result;
+ }finally{if(is_file($laterPath))unlink($laterPath);if(is_file($uploadPath))unlink($uploadPath);}
 }
 function validateUpbBjOds(string $bytes,string $period): void {
  if(strlen($bytes)>50*1024*1024)throw new InvalidArgumentException('File maksimal 50 MB.');$p=tempnam(sys_get_temp_dir(),'upb-validate-');try{file_put_contents($p,$bytes);$z=new ZipArchive();if($z->open($p)!==true)throw new InvalidArgumentException('Gunakan template ODS UPB BJ.');try{$info=$z->statName('content.xml');if(!$info||$info['size']>64*1024*1024)throw new InvalidArgumentException('Isi ODS terlalu besar.');$xml=$z->getFromName('content.xml');}finally{$z->close();}
  $tables=upbBjTables(upbBjXml($xml));$names=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
  for($m=1;$m<=(int)substr($period,5,2);$m++){$name=$names[$m-1];if(!isset($tables[$name]))throw new InvalidArgumentException('Sheet '.$name.' tidak ditemukan.');$text=$tables[$name]->textContent;$year=substr($period,0,4);if(!str_contains($text,'Mulai 01/'.$year.' Hingga '.sprintf('%02d',$m).'/'.$year))throw new InvalidArgumentException('Periode sheet '.$name.' tidak sesuai.');$bottom=upbBjBottom($tables[$name]);foreach(['FARMASI','SOBISCO','CANDY','TOTAL'] as $label)if(!isset($bottom[$label]))throw new InvalidArgumentException('Ringkasan '.$label.' pada '.$name.' tidak ditemukan.');}
  }finally{unlink($p);}
+}
+/** Reject an empty selected month so a blank workbook cannot replace a populated upload silently. */
+function validateUpbBjSelectedMonthHasRows(string $bytes,string $period): void {
+ $names=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];$month=(int)substr($period,5,2);$path=tempnam(sys_get_temp_dir(),'upb-month-check-');$zip=new ZipArchive();
+ try{if(file_put_contents($path,$bytes)===false||$zip->open($path)!==true)throw new InvalidArgumentException('File UPB BJ tidak valid.');try{$xml=$zip->getFromName('content.xml');}finally{$zip->close();}if(!is_string($xml))throw new InvalidArgumentException('Isi file UPB BJ tidak ditemukan.');$tables=upbBjTables(upbBjXml($xml));$table=$tables[$names[$month-1]]??null;if(!$table)throw new InvalidArgumentException('Sheet '.$names[$month-1].' tidak ditemukan.');$unmapped=[];$records=upbBjGroupRecords($table,$unmapped);$count=count($unmapped);foreach($records as $rows)$count+=count($rows);if($count===0)throw new InvalidArgumentException('Upload ditolak: sheet '.$names[$month-1].' tidak berisi baris data barang. Pilih file UPB BJ yang berisi data periode tersebut.');}finally{if(is_file($path))unlink($path);}
 }
 function upbBjFragment(DOMDocument $target,string $xml): DOMDocumentFragment {
  $xp=new DOMXPath($target);$decl='';foreach($xp->query('namespace::*',$target->documentElement) as $ns){if($ns->nodeName==='xmlns:xml')continue;$decl.=' '.$ns->nodeName.'="'.htmlspecialchars($ns->nodeValue,ENT_XML1|ENT_QUOTES,'UTF-8').'"';}

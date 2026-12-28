@@ -52,6 +52,29 @@ function upbBjGuideTable(DOMDocument $doc):DOMElement{
 /** Gather raw product inputs, without subtotals or cached calculation rows. */
 function upbBjGroupRecords(DOMElement $table,?array &$unmapped=null):array{
  $records=array_fill_keys(upbBjGroupNames(),[]);$cells=upbBjCells($table);$pending=[];
+ // The generated report layout stores each GB in its own seven-column block.
+ // Do not run that layout through the legacy vertical-list parser below: that
+ // parser sees the block data rows without a GB column and misclassifies them
+ // as unmapped when a later month's template is built from the saved period.
+ $isGroupedLayout=in_array(trim($cells[1][1]->textContent??''),['UPB BJ KX — INPUT PER GB','UPB Barang Jadi Konimex'],true);
+ if($isGroupedLayout){
+  $layout=upbBjGroupLayout($cells);
+  foreach(array_slice(upbBjGroupNames(),0,$layout['count'])as $i=>$group){$start=1+$i*8;
+   foreach($cells as $r=>$row){if($r<7)continue;$values=[];for($c=0;$c<7;$c++){$cell=$row[$start+$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?(is_numeric($cell->getAttributeNS(UPB_O,'value'))?(float)$cell->getAttributeNS(UPB_O,'value'):$cell->getAttributeNS(UPB_O,'value')):trim($cell->textContent)):null;}
+    if(trim((string)$values[2])===''&&trim((string)$values[3])==='')continue;
+    $records[$group][]=$values;
+   }
+  }
+  $unmappedStart=$layout['unmapped'];
+  if(in_array(trim($cells[3][$unmappedStart]->textContent??''),['PERLU DIPETAKAN','CEK GB DATA LAMA'],true))foreach($cells as $r=>$row){
+   if($r<7)continue;$values=[];for($c=$unmappedStart+1;$c<=$unmappedStart+7;$c++){$cell=$row[$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?(is_numeric($cell->getAttributeNS(UPB_O,'value'))?(float)$cell->getAttributeNS(UPB_O,'value'):$cell->getAttributeNS(UPB_O,'value')):trim($cell->textContent)):null;}
+   if(!array_filter($values,static fn($value)=>$value!==null&&$value!==''))continue;
+   $rawGroup=trim($row[$unmappedStart]->textContent??'');$group=upbBjCanonicalGroup($rawGroup);
+   if($group===null){if($unmapped===null)throw new InvalidArgumentException('Data lama pada '.$r.' belum memiliki GB. Isi GB pada tabel CEK GB DATA LAMA sebelum upload.');$unmapped[]=['gb'=>$rawGroup,'values'=>$values];continue;}
+   $records[$group][]=$values;
+  }
+  return $records;
+ }
  $firstData=7;$headerRow=5;foreach($cells as $r=>$row)if(in_array(strtoupper(trim($row[1]->textContent??'')),['NO.','NO','NOMOR'],true)){$headerRow=$r;$firstData=$r+1;break;}
  $columns=[1,3,4,6,7,8,9];$groupColumn=2;
  // Older exports may have a one-column Kode or a header moved by inserted rows.
@@ -77,7 +100,19 @@ function upbBjGroupRecords(DOMElement $table,?array &$unmapped=null):array{
   if(strtoupper($name)==='NAMA'&&in_array(strtoupper($code),['','KODE'],true))continue;
   $values=[];foreach($columns as $c){$cell=$row[$c]??null;$v=$cell?($cell->hasAttributeNS(UPB_O,'value')?(float)$cell->getAttributeNS(UPB_O,'value'):trim($cell->textContent)):null;$values[]=$v;}
   $pending[]=[$group,$values,$rawGroup];
- }$flush(null);return $records;
+ }$flush(null);
+ // Newer download templates keep rows without a reliable GB in a side table.
+ // Read those rows back too, so an untouched download/upload round trip never
+ // drops them when the next monthly template is generated.
+ $layout=upbBjGroupLayout($cells);$unmappedStart=$layout['unmapped'];
+ if(in_array(trim($cells[3][$unmappedStart]->textContent??''),['PERLU DIPETAKAN','CEK GB DATA LAMA'],true))foreach($cells as $r=>$row){
+  if($r<7)continue;$values=[];for($c=$unmappedStart+1;$c<=$unmappedStart+7;$c++){$cell=$row[$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?(float)$cell->getAttributeNS(UPB_O,'value'):trim($cell->textContent)):null;}
+  if(!array_filter($values,static fn($value)=>$value!==null&&$value!==''))continue;
+  $rawGroup=trim($row[$unmappedStart]->textContent??'');$group=upbBjCanonicalGroup($rawGroup);
+  if($group===null){if($unmapped===null)throw new InvalidArgumentException('Data lama pada '.$r.' belum memiliki GB. Isi GB pada tabel CEK GB DATA LAMA sebelum upload.');$unmapped[]=['gb'=>$rawGroup,'values'=>$values];continue;}
+  $records[$group][]=$values;
+ }
+ return $records;
 }
 function upbBjGroupRefRewrite(DOMDocument $doc,array $refs):void{
  // Unrelated templates (including UPB DISTR) have no BJ references to move.
@@ -109,7 +144,31 @@ function upbBjNormalizeGroupTables(DOMDocument $doc):void{
   if(!str_contains($periodText,'Mulai 01/')&&preg_match('/20\d{2}/',$periodText,$year)){
    $month=array_search($name,['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'],true);
    if($month!==false)$periodText='Mulai 01/'.$year[0].' Hingga '.sprintf('%02d',$month+1).'/'.$year[0];
-  }$records=[];
+  }
+  // Detect unresolved side-table rows before reading group blocks. Summary
+  // cells can share columns with the last GB block, so scanning those first
+  // would mistake a summary label for an incomplete product row.
+  if(in_array(trim($cells[3][$unmappedStart]->textContent??''),['PERLU DIPETAKAN','CEK GB DATA LAMA'],true)){
+   $hasUnmapped=false;
+   foreach($cells as $r=>$row){if($r<7)continue;$values=[];for($c=$unmappedStart+1;$c<=$unmappedStart+7;$c++){$cell=$row[$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?$cell->getAttributeNS(UPB_O,'value'):trim($cell->textContent)):null;}
+    if(!array_filter($values,static fn($value)=>$value!==null&&$value!==''))continue;
+    foreach([4,6]as $index)if($values[$index]!==null&&$values[$index]!==''&&(!is_numeric($values[$index])||!is_finite((float)$values[$index])))throw new InvalidArgumentException('Kuantiti dan Nilai harus berupa angka pada '.$name.' baris '.$r.'.');
+    if(upbBjCanonicalGroup($row[$unmappedStart]->textContent??'')===null)$hasUnmapped=true;
+   }
+   if($hasUnmapped){
+    // Keep the grouped layout while unknown legacy rows remain, so none of
+    // those rows are discarded. Mirror the generated group totals into the
+    // legacy I-column summary cells: upbBjBottom()/REKAP read those cells, and
+    // otherwise see zero for a grouped table that could not be normalized.
+    $rowNodes=[];$rowNumber=1;foreach($table->childNodes as $node)if($node instanceof DOMElement&&$node->localName==='table-row'){$rowNodes[$rowNumber]=$node;$rowNumber+=max(1,(int)$node->getAttributeNS(UPB_T,'number-rows-repeated'));}
+    $unmappedRows=[];$records=upbBjGroupRecords($table,$unmappedRows);$totals=['FARMASI'=>0.0,'SOBISCO'=>0.0,'CANDY'=>0.0];
+    foreach($records as $group=>$items)foreach($items as $values){$family=upbBjRecordFamily($group,(string)($values[1]??''));if($family!==null)$totals[$family]+=(float)($values[6]??0);}
+    $totals['TOTAL']=$totals['FARMASI']+$totals['SOBISCO']+$totals['CANDY'];foreach($unmappedRows as $entry)$totals['TOTAL']+=(float)($entry['values'][6]??0);
+    foreach(['FARMASI','SOBISCO','CANDY','TOTAL']as $i=>$label){$rowNumber=$summaryStart+$i;$source=$cells[$rowNumber][$layout['value']]??null;$row=$rowNodes[$rowNumber]??null;if(!$source||!$row)continue;$value=$totals[$label];$source->setAttributeNS(UPB_O,'office:value-type','float');$source->setAttributeNS(UPB_O,'office:value',(string)$value);$paragraph=$source->getElementsByTagNameNS(UPB_X,'p')->item(0);if($paragraph)$paragraph->nodeValue=(string)$value;else $source->appendChild($doc->createElementNS(UPB_X,'text:p',(string)$value));$target=upbBjColumnCell($row,9);$copy=$source->cloneNode(true);$row->replaceChild($doc->importNode($copy,true),$target);}
+    if(isset($cells[2][1])){$periodCell=$cells[2][1];while($periodCell->firstChild)$periodCell->removeChild($periodCell->firstChild);$periodCell->appendChild($doc->createElementNS(UPB_X,'text:p',$periodText));}continue;
+   }
+  }
+  $records=[];
   $records=array_fill_keys(upbBjGroupNames(),[]);
   foreach(array_slice(upbBjGroupNames(),0,$layout['count'])as $i=>$group){$start=1+$i*8;foreach($cells as $r=>$row){if($r<7)continue;$values=[];for($c=0;$c<7;$c++){$cell=$row[$start+$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?$cell->getAttributeNS(UPB_O,'value'):trim($cell->textContent)):null;}
     if(trim((string)$values[2])===''&&trim((string)$values[3])===''){
@@ -123,7 +182,7 @@ function upbBjNormalizeGroupTables(DOMDocument $doc):void{
    if($r<7)continue;$values=[];for($c=$unmappedStart+1;$c<=$unmappedStart+7;$c++){$cell=$row[$c]??null;$values[]=$cell?($cell->hasAttributeNS(UPB_O,'value')?$cell->getAttributeNS(UPB_O,'value'):trim($cell->textContent)):null;}
    if(!array_filter($values,static fn($value)=>$value!==null&&$value!==''))continue;
    $group=upbBjCanonicalGroup($row[$unmappedStart]->textContent??'');
-   if($group===null)throw new InvalidArgumentException('Data lama pada '.$name.' baris '.$r.' belum memiliki GB. Isi GB pada tabel CEK GB DATA LAMA sebelum upload.');
+   if($group===null)continue;
    foreach([4,6]as $index)if($values[$index]!==null&&$values[$index]!==''&&(!is_numeric($values[$index])||!is_finite((float)$values[$index])))throw new InvalidArgumentException('Kuantiti dan Nilai harus berupa angka pada '.$name.' baris '.$r.'.');
    $records[$group][]=$values;
   }
@@ -183,8 +242,8 @@ function buildUpbBjGroupTables(string $bytes,string $period):string{
   }
   if($unmapped){
    upbBjGroupCell($rows[3],$unmappedStart,'CEK GB DATA LAMA','UPBGroupHeader');
-   upbBjGroupCell($rows[5],1,'Ada '.count($unmapped).' baris data lama belum memiliki GB yang jelas. Datanya tetap ada di tabel CEK GB DATA LAMA di kanan. Isi GB sebelum upload.','UPBGroupHeader');
-   upbBjGroupMerge($rows[5],1,55,'UPBGroupHeader');
+   upbBjGroupCell($rows[5],$unmappedStart,'Ada '.count($unmapped).' baris data lama tanpa GB yang jelas. Datanya tetap tersimpan di tabel ini. Isi kolom GB jika kelompoknya diketahui agar masuk ke rekap kelompok.','UPBGroupHeader');
+   upbBjGroupMerge($rows[5],$unmappedStart,8,'UPBGroupHeader');
    foreach(['GB','No.','Jenis Barang','Kode Barang','Nama Barang','Jumlah','Satuan','Nilai (Rp)']as $i=>$label)upbBjGroupCell($rows[6],$unmappedStart+$i,$label,'UPBGroupHeader');
    $amount=0;foreach($unmapped as $r=>$entry){upbBjGroupCell($rows[$r+7],$unmappedStart,$entry['gb'],'UPBGroupInput',true);foreach($entry['values']as $i=>$value)upbBjGroupCell($rows[$r+7],$unmappedStart+1+$i,$value,'UPBGroupInput',in_array($i,[1,2,3,5],true));$amount+=(float)($entry['values'][6]??0);}
    upbBjGroupCell($rows[$familyStart-1],$summaryLabel,'GB belum diisi','UPBGroupHeader');upbBjSetFormula(upbBjGroupCell($rows[$familyStart-1],$summaryValue,null,'UPBGroupHeader'),'SUM([.'.$unmappedColumn.'7:.'.$unmappedColumn.'1048576])',$amount);
