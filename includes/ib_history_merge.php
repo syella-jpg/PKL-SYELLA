@@ -8,6 +8,12 @@ function maskIbSnapshotActuals(array $rows,string $period): array {
   if($month>$limit)foreach(array_keys($row) as $field)if(str_starts_with($field,'actual_'))$row[$field]=null;
  }unset($row);return $rows;
 }
+/** A target-only upload must not clear the selected month's actual. */
+function ibHasCumulativeActualInput(array $data): bool {
+ $values=$data['cumulative']['actual']??[];
+ foreach($values as $value)if($value!==null&&$value!=='')return true;
+ return false;
+}
 /** Fill missing monthly fields only; populated snapshot values (including zero) win. */
 function mergeIbMonthlyHistory(array $primary,array $history,string $period): array
 {

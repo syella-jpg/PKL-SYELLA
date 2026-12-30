@@ -5,6 +5,7 @@ require_once __DIR__.'/../includes/upload_file_locks.php';
 guardReportFileUpload('upload');
 require_once __DIR__ . '/../includes/database.php';
 require_once __DIR__ . '/../includes/ib_exchange_rates.php';
+require_once __DIR__ . '/../includes/ib_history_merge.php';
 
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../dashboard/revenue_ibfm_processor.php';
@@ -417,6 +418,9 @@ try {
                 actual_mcm = COALESCE(VALUES(actual_mcm), actual_mcm)');
         if (!$insert) throw new Exception('Gagal menyiapkan penyimpanan IB FM/IB FD: ' . $conn->error);
         foreach($ibSeries as $field=>[$metric,$unit,$data]){
+            // Target edits are independent from actuals. Only clear this
+            // month's actual when the upload contains actual input for series.
+            if(!ibHasCumulativeActualInput($data))continue;
             // Field names come from the fixed allowlist, never from request data.
             $clear=$conn->prepare('UPDATE revenue_ibfm SET `'.$field.'`=NULL WHERE report_period=? AND month_number=?');
             $clear->bind_param('si',$period,$ibSelectedMonth);$clear->execute();$clear->close();

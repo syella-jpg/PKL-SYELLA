@@ -161,8 +161,8 @@ try {
         }
     }
 
-    // Always restore Selling Out and BIAYA history, including January downloads.
-    if ($rebuildFromHistory || $rawData || $section === 'MTM' || ($section === 'IB' && substr($period,5,2) !== '01')) {
+    // Restore saved raw-data history for IB in every month, including January.
+    if ($rebuildFromHistory || $rawData || $section === 'MTM' || $section === 'IB') {
         require_once __DIR__.'/../includes/database.php';
         $conn = openReportConnection();
         try {

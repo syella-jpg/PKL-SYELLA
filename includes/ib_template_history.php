@@ -121,7 +121,6 @@ function ibEditableCumulativeValues(array $rows,string $period): array {
 function fillIbTemplateHistory(Spreadsheet $book,string $period,array $records,array $cumulative=[]): ?string
 {
     [$year,$month]=ibHistoryPeriod($period);
-    if($month===1)return null;
     $eligible=array_filter($records,static fn($row)=>preg_match('/^'.preg_quote($year,'/').'-(0[1-9]|1[0-2])$/D',(string)($row['report_period']??'')));
     if(!$eligible)return null;
     $past=array_filter($eligible,static fn($r)=>$r['report_period']<=$period);

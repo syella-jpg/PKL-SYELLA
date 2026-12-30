@@ -28,11 +28,20 @@ try{
  checkIb($parsed['target'][2]===10.0,'Upload restored cumulative produces original monthly amount');
  checkIb($parsed['cumulative']['target'][2]===20.0,'Original cumulative retained independently');
 }finally{unlink($path);}
-foreach(['2026-01','2027-01','2027-02'] as $p){
+$jan=buildReportInputTemplate('IB','2026-01');
+checkIb(fillIbTemplateHistory($jan,'2026-01',$rows)==='2026-11','January restores same-year history');
+checkIb(getIbInputSheet($jan,'YFR - IBFM')->getCell('E6')->getValue()===10.0,'January cumulative target restored');
+checkIb(getIbInputSheet($jan,'YFR - IBFM')->getCell('E7')->getValue()===20.0,'January actual restored');
+checkIb(getIbInputSheet($jan,'YFR - IBFM')->getCell('F7')->getValue()===null,'Later actuals stay blank in January');
+foreach(['2027-01','2027-02'] as $p){
  $empty=buildReportInputTemplate('IB',$p);
- checkIb(fillIbTemplateHistory($empty,$p,$rows)===null,'January/other years/future periods excluded');
- checkIb(getIbInputSheet($empty,'YFR - IBFM')->getCell('E6')->getValue()===null,'No future or prior-year input');
+ checkIb(fillIbTemplateHistory($empty,$p,$rows)===null,'Other years/future periods excluded');
+ checkIb(getIbInputSheet($empty,'YFR - IBFM')->getCell('E6')->getValue()===null,'No prior-year input');
 }
+$targetOnly=['cumulative'=>['actual'=>array_fill(1,12,null)]];
+checkIb(!ibHasCumulativeActualInput($targetOnly),'Target-only upload does not clear actual');
+$actualInput=$targetOnly;$actualInput['cumulative']['actual'][1]=0;
+checkIb(ibHasCumulativeActualInput($actualInput),'Explicit zero actual is an input');
 $oct=buildReportInputTemplate('IB','2026-10');
 checkIb(fillIbTemplateHistory($oct,'2026-10',$rows)==='2026-11','Later upload supplies earlier months if no October upload exists');
 checkIb(getIbInputSheet($oct,'YFR - IBFM')->getCell('N6')->getValue()===100.0,'October cumulative restored');
