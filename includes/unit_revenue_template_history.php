@@ -20,6 +20,78 @@ function selectUnitRevenueHistorySource(string $period,array $snapshotPeriods,ar
     return ['source_period'=>$source,'snapshot'=>$source!==null&&in_array($source,$snapshotPeriods,true)];
 }
 
+/** Stable identity for merging a month from its own upload into a later workbook snapshot. */
+function unitRevenueSnapshotRecordKey(array $record): string
+{
+    if(($record['__kind']??'')==='ethical_revenue')return 'ethical_revenue:'.strtolower(trim((string)($record['section']??'')));
+    if(isset($record['__kind']))return (string)$record['__kind'].':'.strtolower(trim((string)($record['gb']??'')));
+    return 'product:'.json_encode(array_map(static fn($value)=>mb_strtoupper(trim((string)$value)),[
+        $record['gb']??'',$record['product_code']??'',$record['principal_product_code']??'',
+        $record['product_name']??'',$record['kategori']??''
+    ]),JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Later templates are snapshots of a full year. Revisions to an earlier month
+ * must win for that month even when a later-period snapshot still has its old
+ * carried-forward value. Annual targets remain sourced from the January upload.
+ */
+function unitRevenueOverlaySnapshotMonth(array $base,array $monthSource,int $monthIndex,bool $copyTargets=false): array
+{
+    $baseIndexes=[];
+    foreach($base as $index=>$record)$baseIndexes[unitRevenueSnapshotRecordKey($record)]=$index;
+    if($copyTargets){
+        foreach($base as &$record)if(!isset($record['__kind']))foreach(['target_qty','target_rev'] as $field)
+            if(isset($record[$field]))$record[$field]=array_fill(0,12,null);
+        unset($record);
+    }
+
+    // A complete monthly snapshot defines blanks too: products absent from
+    // that month's upload have no actual value for that month.
+    foreach($base as &$record){
+        if(($record['__kind']??'')==='ethical_revenue'){
+            if(isset($record['rev'])&&count($record['rev'])===12)$record['rev'][$monthIndex]=null;
+        }elseif(!isset($record['__kind']))foreach(['qty','rev'] as $field){
+            if(isset($record[$field])&&count($record[$field])===12)$record[$field][$monthIndex]=null;
+        }
+    }
+    unset($record);
+
+    foreach($monthSource as $sourceRecord){
+        $key=unitRevenueSnapshotRecordKey($sourceRecord);
+        $index=$baseIndexes[$key]??null;
+        $hasMonthActual=(($sourceRecord['__kind']??'')==='ethical_revenue'&&isset($sourceRecord['rev'][$monthIndex]))
+            ||(!isset($sourceRecord['__kind'])&&((isset($sourceRecord['qty'][$monthIndex]))||(isset($sourceRecord['rev'][$monthIndex]))));
+        $hasTargets=$copyTargets&&!isset($sourceRecord['__kind'])&&(
+            array_filter($sourceRecord['target_qty']??[],static fn($value)=>$value!==null)
+            ||array_filter($sourceRecord['target_rev']??[],static fn($value)=>$value!==null)
+        );
+        if($index===null){
+            if(!$hasMonthActual&&!$hasTargets)continue;
+            $record=$sourceRecord;
+            foreach(['qty','rev','target_qty','target_rev'] as $field)if(isset($record[$field]))$record[$field]=array_fill(0,12,null);
+            $baseIndexes[$key]=count($base);$base[]=$record;$index=count($base)-1;
+        }
+        if(($sourceRecord['__kind']??'')==='ethical_revenue'){
+            if(isset($sourceRecord['rev'][$monthIndex]))$base[$index]['rev'][$monthIndex]=$sourceRecord['rev'][$monthIndex];
+            if(isset($sourceRecord['formula_months'][$monthIndex]))$base[$index]['formula_months'][$monthIndex]=$sourceRecord['formula_months'][$monthIndex];
+        }elseif(!isset($sourceRecord['__kind'])){
+            foreach(['qty','rev'] as $field)if(isset($sourceRecord[$field][$monthIndex]))$base[$index][$field][$monthIndex]=$sourceRecord[$field][$monthIndex];
+            if($copyTargets)foreach(['target_qty','target_rev'] as $field)if(isset($sourceRecord[$field]))$base[$index][$field]=$sourceRecord[$field];
+        }
+    }
+    return $base;
+}
+
+function unitRevenueDecodeSnapshot(array $saved): array
+{
+    $json=@gzdecode($saved['payload']??'');
+    if($json===false)throw new RuntimeException('Riwayat template UNIT & Revenue tidak dapat dibaca.');
+    try{$records=json_decode($json,true,512,JSON_THROW_ON_ERROR);}catch(JsonException $error){throw new RuntimeException('Riwayat template UNIT & Revenue tidak valid.',0,$error);}
+    if(!is_array($records)||!array_is_list($records))throw new RuntimeException('Susunan riwayat template UNIT & Revenue tidak valid.');
+    return $records;
+}
+
 function loadUnitRevenueTemplateHistory(mysqli $conn,string $period,bool $rawData=false): array
 {
     [$year,$month]=unitRevenueTemplatePeriod($period);
@@ -43,13 +115,23 @@ function loadUnitRevenueTemplateHistory(mysqli $conn,string $period,bool $rawDat
     }
     $selection=selectUnitRevenueHistorySource($period,$snapshotPeriods,$periods,$rawData);$source=$selection['source_period'];if($source===null)return $empty;
     if($selection['snapshot']){
-        $q=$conn->prepare('SELECT payload FROM unit_revenue_input_snapshots WHERE report_period=?');
-        $q->bind_param('s',$source);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();
-        if($saved){
-            $json=@gzdecode($saved['payload']);
-            if($json===false)throw new RuntimeException('Riwayat template UNIT & Revenue tidak dapat dibaca.');
-            try{$records=json_decode($json,true,512,JSON_THROW_ON_ERROR);}catch(JsonException $error){throw new RuntimeException('Riwayat template UNIT & Revenue tidak valid.',0,$error);}
-            if(!is_array($records)||!array_is_list($records))throw new RuntimeException('Susunan riwayat template UNIT & Revenue tidak valid.');
+        $snapshotRecords=[];
+        foreach($snapshotPeriods as $snapshotPeriod){
+            if($snapshotPeriod>$source||$snapshotPeriod>$period)continue;
+            $q=$conn->prepare('SELECT payload FROM unit_revenue_input_snapshots WHERE report_period=?');
+            $q->bind_param('s',$snapshotPeriod);$q->execute();$saved=$q->get_result()->fetch_assoc();$q->close();
+            if($saved)$snapshotRecords[$snapshotPeriod]=unitRevenueDecodeSnapshot($saved);
+        }
+        $records=$snapshotRecords[$source]??null;
+        if($records!==null){
+            [$year,$requestedMonth]=unitRevenueTemplatePeriod($period);
+            $january=$snapshotRecords[$year.'-01']??null;
+            if($january!==null)$records=unitRevenueOverlaySnapshotMonth($records,$january,0,true);
+            foreach($snapshotRecords as $snapshotPeriod=>$monthRecords){
+                if($snapshotPeriod===$year.'-01')continue;
+                $month=(int)substr($snapshotPeriod,5,2);
+                if($month<=$requestedMonth)$records=unitRevenueOverlaySnapshotMonth($records,$monthRecords,$month-1,false);
+            }
             return ['source_period'=>$source,'records'=>$records];
         }
     }
