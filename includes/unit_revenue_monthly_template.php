@@ -95,6 +95,17 @@ function sellingOutSummary($sheet,int $first,int $start,int $identityCount,int $
  }
  return $rows;
 }
+/** September Ethical REVENUE is always calculated from its detail categories. */
+function sellingOutRestoreSeptemberEthicalRevenueFormulas($sheet,int $start,array $summary): void {
+ $category=sellingOutCellColumn($start+3);$revenue=sellingOutCellColumn($start+5);$first=7;
+ foreach(['existing','new'] as $kind){
+  $row=$summary[$kind];$offset=$kind==='existing'?0:1;$height='ROW()-ROW($'.$category.'$'.$first.')-'.$offset;
+  $categories=$kind==='existing'?['A','B','C','ABC','E','KAT E']:['D','NP'];$terms=[];
+  foreach($categories as $item)$terms[]='SUMIF(OFFSET($'.$category.'$'.$first.',0,0,'.$height.',1),"'.$item.'",OFFSET('.$revenue.'$'.$first.',0,0,'.$height.',1))';
+  $sheet->setCellValue($revenue.$row,'='.implode('+',$terms));
+ }
+ $sheet->setCellValue($revenue.$summary['total'],'='.$revenue.$summary['existing'].'+'.$revenue.$summary['new']);
+}
 function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string $sourcePeriod=null,int $spare=500): \PhpOffice\PhpSpreadsheet\Spreadsheet {
  [$year,$selected]=unitRevenueTemplatePeriod($period);$months=sellingOutMonthlyNames();$groups=sellingOutMonthlyGroups();$products=[];$manual=[];
  foreach($records as $record){if(($record['__kind']??'')==='selling_out_target_group')continue;foreach(['qty','rev','target_qty','target_rev'] as $field){if(!isset($record[$field]))continue;if(count($record[$field])!==12)throw new InvalidArgumentException('Data bulanan Selling Out harus berisi dua belas bulan.');foreach($record[$field] as $v)if($v!==null&&(!is_numeric($v)||!is_finite((float)$v)||abs((float)$v)>=1e18))throw new InvalidArgumentException('Nilai riwayat Selling Out tidak valid.');}if(($record['__kind']??'')==='ethical_revenue'){$manual[$record['section']]=$record;continue;}if(!in_array((string)($record['gb']??''),$groups,true))continue;$products[(string)$record['gb']][]=$record;}
@@ -105,7 +116,11 @@ function buildSellingOutMonthlyTemplate(string $period,array $records=[],?string
    foreach([...sellingOutIdentityHeaders(),'UNIT','REVENUE'] as $i=>$header)$s->setCellValue([$start+$i,6],$header);
    foreach($items as $i=>$record){$row=7+$i;foreach(['product_code','principal_product_code','product_name','kategori'] as $c=>$key)$s->getCell([$start+$c,$row])->setValueExplicit((string)$record[$key],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);foreach(['qty','rev'] as $metric=>$key){$value=$sourcePeriod!==null&&$sourcePeriod>$period&&$m+1>$selected?null:($record[$key][$m]??null);if($value!==null)$s->setCellValue([$start+4+$metric,$row],(float)$value);}}
    $summary=sellingOutSummary($s,7,$start,4,2,$capacity);$book->addNamedRange(new \PhpOffice\PhpSpreadsheet\NamedRange('SO_M_'.$m.'_'.$gb,$s,'$'.sellingOutCellColumn($start).'$5:$'.sellingOutCellColumn($last).'$'.$summary['total']));
-   if($gb==='ET')foreach(['existing','new','total'] as $kind){$stored=$manual[$kind]??null;if($stored&&($stored['formula_months'][$m]??false)===false&&($stored['rev'][$m]??null)!==null)$s->setCellValue([$start+5,$summary[$kind]],$stored['rev'][$m]);}
+   // September Ethical revenue subtotals must stay formula-driven from the
+   // product detail rows. Older saved manual values may still be carried for
+   // other months, but must not replace these three September formulas.
+   if($gb==='ET'&&$m!==8)foreach(['existing','new','total'] as $kind){$stored=$manual[$kind]??null;if($stored&&($stored['formula_months'][$m]??false)===false&&($stored['rev'][$m]??null)!==null)$s->setCellValue([$start+5,$summary[$kind]],$stored['rev'][$m]);}
+   if($gb==='ET'&&$m===8)sellingOutRestoreSeptemberEthicalRevenueFormulas($s,$start,$summary);
    sellingOutInputStyles($s,$start,7,6+$capacity,2);
    sellingOutFrame($s,sellingOutCellColumn($start).$summary['existing'].':'.sellingOutCellColumn($last).$summary['total']);
    $s->getStyle(sellingOutCellColumn($start+4).$summary['existing'].':'.sellingOutCellColumn($last).$summary['total'])->getNumberFormat()->setFormatCode('#,##0;[Red](#,##0);0');
