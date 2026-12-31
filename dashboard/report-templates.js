@@ -1862,9 +1862,13 @@
     for (const month of months) {
       const sourcePeriod = year + "-" + String(month).padStart(2, "0");
       try {
-        const response = await fetchReportApi(api + "?" + new URLSearchParams({ period: sourcePeriod }));
+        const response = await fetchReportApi(api + "?" + new URLSearchParams({ period: sourcePeriod }), { cache: "no-store" });
         if (!response.ok) continue;
         const result = await response.json();
+        if (result.success && Array.isArray(result.report_rows) && result.report_rows.length) {
+          const achievement = asAchievement(result.report_rows, sourcePeriod);
+          if (usable(achievement)) return achievement;
+        }
         if (result.success && Array.isArray(result.data) && result.data.length) {
           const achievement = asAchievement(result.data, sourcePeriod);
           if (usable(achievement)) return achievement;
@@ -1877,7 +1881,7 @@
     for (const month of months) {
       const sourcePeriod = year + "-" + String(month).padStart(2, "0");
       try {
-        const response = await fetchReportApi(legacyApi + "?" + new URLSearchParams({ period: sourcePeriod }));
+        const response = await fetchReportApi(legacyApi + "?" + new URLSearchParams({ period: sourcePeriod }), { cache: "no-store" });
         if (!response.ok) continue;
         const result = await response.json();
         if(result.source_available===false)break;
@@ -4948,7 +4952,10 @@
         }
         outputRows.push(["EXIST ETHICAL", readMonths("ethicalExisting", [])]);
         outputRows.push(["NP ETHICAL", readMonths("ethicalNew", [])]);
-        outputRows.push(["TOTAL ETHICAL", sumMonths(["ethicalExisting", "ethicalNew"])]);
+        // Raw UNIT & Revenue can contain an independently entered Ethical
+        // total. Preserve it when present; only derive a sum for older uploads
+        // that did not include that row.
+        outputRows.push(["TOTAL ETHICAL", readMonths("ethicalTotal", ["ethicalExisting", "ethicalNew"])]);
         const setNumber = (row, column, value) => {
           if (column < 0) return;
           const address = global.XLSX.utils.encode_cell({ r: row, c: column });
@@ -5056,6 +5063,7 @@
             const match = /^(EXIST|NP|TOTAL) (GB ([1-6])|ETHICAL)$/.exec(label);
             if (!match) return null;
             const codes = match[3] ? ['existing'+match[3],'new'+match[3]] : ['ethicalExisting','ethicalNew'];
+            if (match[1] === 'TOTAL' && !match[3] && annualMonthly.has('ethicalTotal')) return annualMonthly.get('ethicalTotal');
             const selected = match[1] === 'EXIST' ? [codes[0]] : match[1] === 'NP' ? [codes[1]] : codes;
             const parts = selected.map(code=>annualMonthly.get(code)).filter(Boolean);
             return parts.length ? Array.from({length:12},(_,i)=>parts.reduce((sum,v)=>sum+(v[i]||0),0)) : null;
@@ -5070,7 +5078,8 @@
           rows.push(["EXIST ETHICAL", monthly.get("ethicalExisting")]);
           rows.push(["NP ETHICAL", monthly.get("ethicalNew")]);
           const ethicalParts = [monthly.get("ethicalExisting"), monthly.get("ethicalNew")].filter(Boolean);
-          rows.push(["TOTAL ETHICAL", ethicalParts.length ? Array.from({ length: 12 }, (_, i) => ethicalParts.reduce((sum, values) => sum + (Number(values[i]) || 0), 0)) : null]);
+          const ethicalTotal = monthly.get("ethicalTotal") || (ethicalParts.length ? Array.from({ length: 12 }, (_, i) => ethicalParts.reduce((sum, values) => sum + (Number(values[i]) || 0), 0)) : null);
+          rows.push(["TOTAL ETHICAL", ethicalTotal]);
           const setValue = (row, column, value) => {
             if (column < 0) return;
             const address = global.XLSX.utils.encode_cell({ r: row, c: column });

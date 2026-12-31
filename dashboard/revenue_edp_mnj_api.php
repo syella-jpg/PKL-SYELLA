@@ -2,6 +2,7 @@
 require_once __DIR__.'/../includes/report_access.php';
 enforceReportAccess('revenue_edp_mnj_api');
 require_once __DIR__ . '/../includes/database.php';
+require_once __DIR__ . '/../includes/unit_revenue_template_history.php';
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 if ($origin === 'null') {
@@ -26,6 +27,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 }
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 
 $conn = openReportConnection();
 if ($conn->connect_error) {
@@ -153,6 +157,62 @@ $result = $stmt->get_result();
 $data = [];
 while ($row = $result->fetch_assoc()) $data[] = $row;
 
-echo json_encode(['success' => true, 'total' => count($data), 'data' => $data]);
+// Build report summaries from the same monthly snapshot overlay used by the
+// downloadable raw template. A later upload can revise an earlier month, so
+// reading only this period's stored snapshot would otherwise return stale data.
+$reportRows = null;
+try {
+    $history = loadUnitRevenueTemplateHistory($conn, $period);
+    if (is_array($history['records'] ?? null)) {
+        $sums = [];
+        $manualEthical = [];
+        $addMonths = static function (string $code, array $values) use (&$sums): void {
+            $current = $sums[$code] ?? array_fill(0, 12, 0.0);
+            for ($i = 0; $i < 12; $i++) $current[$i] += is_numeric($values[$i] ?? null) ? (float)$values[$i] : 0.0;
+            $sums[$code] = $current;
+        };
+        foreach ($history['records'] as $record) {
+            if (($record['__kind'] ?? '') === 'ethical_revenue') {
+                $kind = strtolower(trim((string)($record['section'] ?? '')));
+                if (in_array($kind, ['existing', 'new', 'total'], true)) $manualEthical[$kind] = $record['rev'] ?? [];
+                continue;
+            }
+            if (!is_array($record)) continue;
+            $group = strtoupper(trim((string)($record['gb'] ?? '')));
+            if (preg_match('/^(?:GB\s*)?([1-6])$/', $group, $match)) $group = $match[1];
+            elseif (in_array($group, ['ET', 'ETH', 'ETHICAL'], true)) $group = 'ET';
+            else continue;
+            $category = strtoupper(trim((string)($record['kategori'] ?? '')));
+            $kind = in_array($category, ['D', 'NP'], true) ? 'new' : 'existing';
+            $values = is_array($record['rev'] ?? null) ? $record['rev'] : [];
+            if ($group === 'ET') $addMonths($kind === 'new' ? 'ethicalNew' : 'ethicalExisting', $values);
+            else $addMonths($kind . $group, $values);
+        }
+        foreach (['existing' => 'ethicalExisting', 'new' => 'ethicalNew'] as $kind => $code) {
+            if (array_key_exists($kind, $manualEthical)) $sums[$code] = array_pad(array_slice($manualEthical[$kind], 0, 12), 12, null);
+        }
+        if (array_key_exists('total', $manualEthical)) {
+            $sums['ethicalTotal'] = array_pad(array_slice($manualEthical['total'], 0, 12), 12, null);
+        } elseif (isset($sums['ethicalExisting']) || isset($sums['ethicalNew'])) {
+            $existing = $sums['ethicalExisting'] ?? array_fill(0, 12, 0.0);
+            $new = $sums['ethicalNew'] ?? array_fill(0, 12, 0.0);
+            $sums['ethicalTotal'] = array_map(static fn($a, $b) => $a + $b, $existing, $new);
+        }
+        foreach (range(1, 6) as $group) {
+            $existing = $sums['existing' . $group] ?? null;
+            $new = $sums['new' . $group] ?? null;
+            if ($existing !== null || $new !== null) {
+                $sums['gb' . $group] = array_map(static fn($a, $b) => $a + $b,
+                    $existing ?? array_fill(0, 12, 0.0), $new ?? array_fill(0, 12, 0.0));
+            }
+        }
+        $reportRows = [];
+        foreach ($sums as $code => $values) $reportRows[] = ['code' => $code, 'revMonths' => $values];
+    }
+} catch (Throwable $historyError) {
+    error_log('Revenue EDP report history unavailable for ' . $period . ': ' . get_class($historyError));
+}
+
+echo json_encode(['success' => true, 'total' => count($data), 'data' => $data, 'report_rows' => $reportRows]);
 $stmt->close();
 $conn->close();

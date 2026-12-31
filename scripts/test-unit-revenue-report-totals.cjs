@@ -57,7 +57,8 @@ assert(chartStart>=0&&chartEnd>chartStart,'Dashboard revenue readers not found')
 const qtyStart=reportSource.indexOf('    const readQtyTotals = (rows) => {');
 const qtyEnd=reportSource.indexOf('    const writeQtyTotals',qtyStart);
 assert(qtyStart>=0&&qtyEnd>qtyStart,'UNIT report reader not found');
-const fetchResponse=async()=>({ok:true,json:async()=>({success:true,data:records})});
+const fetchOptions=[];
+const fetchResponse=async(_url,options)=>{fetchOptions.push(options);return {ok:true,json:async()=>({success:true,data:records})};};
 const context=vm.createContext({
   URL, URLSearchParams,
   apiBase:'http://synthetic.invalid/dashboard/',
@@ -74,6 +75,7 @@ vm.runInContext(`const normalize=value=>String(value??'').trim().toUpperCase().r
 
 (async()=>{
   verifyTotals(aggregate((await context.loadRevenueAchievement('2026-11')).rows),'EDP report');
+  assert.ok(fetchOptions.some((options)=>options?.cache==='no-store'),'EDP report must bypass browser cache after a raw-data upload');
   verifyTotals(aggregate((await context.loadAchievement('2026-11')).rows),'Current-year dashboard');
   const previous=await context.loadPreviousYearRevenue('2025-12');
   verifyTotals(previous.monthTotals,'Previous-year dashboard');
